@@ -1,0 +1,58 @@
+name: GU-044 native system UMU acceptance
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/alpha-system-umu-acceptance.yml'
+      - 'packaging/release-evidence/alpha-system-umu-acceptance.py'
+permissions:
+  contents: read
+jobs:
+  system-umu:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 45
+    env:
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Prepare isolated fixture and existing verified Proton cache
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          work=$(mktemp -d "$RUNNER_TEMP/gu-alpha-system-umu.XXXXXXXX")
+          echo "GU_ALPHA_SYSTEM_UMU=$work" >> "$GITHUB_ENV"
+          python -m venv "$work/venv"
+          bash scripts/ci-python-dependencies.sh "$work/venv/bin/python"
+          mkdir -m 700 "$work/home-root" "$work/game" "$work/proton"
+          cp packaging/flatpak/launch-fixture.nsi "$work/game/"
+          (cd "$work/game" && makensis launch-fixture.nsi)
+          test -s "$work/game/launch-fixture.exe"
+          cache="$HOME/.cache/gameunfold-ci/flatpak-25.08"
+          mkdir -p "$cache"
+          exec 9>"$cache/lock"
+          flock -w 900 9
+          bash packaging/flatpak/prepare-proton.sh "$cache/proton-archives" "$work/proton"
+      - name: Verify actual system UMU import and launch Windows PE
+        shell: bash
+        timeout-minutes: 30
+        run: |
+          set -euo pipefail
+          xvfb-run -a env QT_QPA_PLATFORM=xcb "$GU_ALPHA_SYSTEM_UMU/venv/bin/python" \
+            packaging/release-evidence/alpha-system-umu-acceptance.py \
+            "$GU_ALPHA_SYSTEM_UMU/home-root" "$GU_ALPHA_SYSTEM_UMU/proton/GE-Proton11-14-x86_64" \
+            "$GU_ALPHA_SYSTEM_UMU/game/launch-fixture.exe"
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_ALPHA_SYSTEM_UMU:-}" in
+            "$RUNNER_TEMP"/gu-alpha-system-umu.*)
+              if [ -d "$GU_ALPHA_SYSTEM_UMU" ] && [ ! -L "$GU_ALPHA_SYSTEM_UMU" ]; then
+                rm -rf -- "$GU_ALPHA_SYSTEM_UMU"
+              fi
+              ;;
+          esac

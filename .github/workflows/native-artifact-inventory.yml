@@ -1,0 +1,80 @@
+name: GU-040 native artifact ELF inventory
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/native-artifact-inventory.yml'
+      - 'packaging/release-evidence/native-artifact-inventory.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inventory:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: deb
+            artifact: 15352822820
+            digest: 56cf54916ef7b574c01f196a51435f3a15e528c98afd64498e301ec3a7dc95ce
+            revision: f7a0eb43df244c48c5664dc5a6e55514000c46d5
+          - target: rpm
+            artifact: 15352648929
+            digest: c912b5799f65293ca6b62abb62d5f9d03481b92802dedd1105f65b0074ce7d58
+            revision: ea3c4c9de72a53a7e9270dec1e1441491b537e7e
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Download exact accepted artifact and inventory without execution
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ matrix.target }}
+          ARTIFACT: ${{ matrix.artifact }}
+          DIGEST: ${{ matrix.digest }}
+          REVISION: ${{ matrix.revision }}
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          for tool in gh bsdtar readelf python; do command -v "$tool"; done
+          work=$(mktemp -d "$RUNNER_TEMP/gu-native-artifact.XXXXXXXX")
+          echo "GU_NATIVE_ARTIFACT=$work" >> "$GITHUB_ENV"
+          mkdir "$work/input" "$work/root" "$work/reports"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT/zip" > "$work/artifact.zip"
+          printf '%s  %s\n' "$DIGEST" "$work/artifact.zip" | sha256sum -c
+          bsdtar -xf "$work/artifact.zip" -C "$work/input" --no-same-owner
+          unset GH_TOKEN
+          (cd "$work/input"; sha256sum -c SHA256SUMS)
+          test "$(cat "$work/input/checkout-revision.txt")" = "$REVISION"
+          packages=("$work/input/"*."$TARGET")
+          test "${#packages[@]}" = 1
+          test -f "${packages[0]}"
+          if [[ "$TARGET" = deb ]]; then
+            mkdir "$work/ar"
+            bsdtar -xf "${packages[0]}" -C "$work/ar" --no-same-owner
+            payloads=("$work/ar/"data.tar.*)
+            test "${#payloads[@]}" = 1
+            bsdtar -xf "${payloads[0]}" -C "$work/root" --no-same-owner
+          else
+            bsdtar -xf "${packages[0]}" -C "$work/root" --no-same-owner
+          fi
+          python packaging/release-evidence/native-artifact-inventory.py "$work/root" "${packages[0]}" "$work/reports/inventory.json" "$REVISION" "$TARGET"
+          printf '%s\n' "$ARTIFACT" > "$work/reports/artifact-id.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: GameUnfold-native-inventory-${{ matrix.target }}
+          path: ${{ env.GU_NATIVE_ARTIFACT }}/reports/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_NATIVE_ARTIFACT:-}" in
+            "$RUNNER_TEMP"/gu-native-artifact.*) rm -rf -- "$GU_NATIVE_ARTIFACT" ;;
+          esac

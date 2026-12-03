@@ -1,0 +1,146 @@
+{
+  "schema": 1,
+  "revision": "a728030e13285c27e7998afc1b7bf1dc2aaff1c9",
+  "format": "arch",
+  "binary_sha256": "18dc0c927968355ecc16a0308ff68da109ada251d334e45830e669c1fecfe079",
+  "components": [
+    {
+      "id": "gameunfold",
+      "version": "0.1.0a1",
+      "scope": "bundled",
+      "source_identity": "a728030e13285c27e7998afc1b7bf1dc2aaff1c9"
+    },
+    {
+      "id": "python",
+      "version": "3.14.10-3",
+      "scope": "external",
+      "source_identity": "BUILDINFO observation python 3.14.10-3"
+    },
+    {
+      "id": "pyside6",
+      "version": "6.12.0-4.1",
+      "scope": "external",
+      "source_identity": "BUILDINFO observation pyside6 6.12.0-4.1"
+    },
+    {
+      "id": "shiboken6",
+      "version": "6.12.0-4.1",
+      "scope": "external",
+      "source_identity": "BUILDINFO observation shiboken6 6.12.0-4.1"
+    },
+    {
+      "id": "qt6-svg",
+      "version": "6.12.1-1.1",
+      "scope": "external",
+      "source_identity": "BUILDINFO observation qt6-svg 6.12.1-1.1"
+    },
+    {
+      "id": "qt6-wayland",
+      "version": "6.12.1-1.1",
+      "scope": "external",
+      "source_identity": "BUILDINFO observation qt6-wayland 6.12.1-1.1"
+    },
+    {
+      "id": "umu-launcher",
+      "version": "1.4.3-1",
+      "scope": "external",
+      "source_identity": "BUILDINFO observation umu-launcher 1.4.3-1"
+    },
+    {
+      "id": "libtorrent-rasterbar",
+      "version": "1:2.1.2-2.1",
+      "scope": "external",
+      "source_identity": "BUILDINFO observation libtorrent-rasterbar 1:2.1.2-2.1"
+    },
+    {
+      "id": "sdl2-compat",
+      "version": "2.32.74-1.1",
+      "scope": "external",
+      "source_identity": "BUILDINFO observation sdl2-compat 2.32.74-1.1"
+    },
+    {
+      "id": "gamemode",
+      "version": "NOT_OBSERVED",
+      "scope": "external",
+      "source_identity": "BUILDINFO observation gamemode NOT_OBSERVED"
+    },
+    {
+      "id": "mangohud",
+      "version": "0.8.4-1.1",
+      "scope": "external",
+      "source_identity": "BUILDINFO observation mangohud 0.8.4-1.1"
+    },
+    {
+      "id": "bubblewrap",
+      "version": "0.13.1-1.1",
+      "scope": "external",
+      "source_identity": "BUILDINFO observation bubblewrap 0.13.1-1.1"
+    },
+    {
+      "id": "7zip",
+      "version": "26.06-1.1",
+      "scope": "external",
+      "source_identity": "BUILDINFO observation 7zip 26.06-1.1"
+    },
+    {
+      "id": "innoextract",
+      "version": "NOT_OBSERVED",
+      "scope": "external",
+      "source_identity": "BUILDINFO observation innoextract NOT_OBSERVED"
+    },
+    {
+      "id": "vulkan-tools",
+      "version": "1.4.363.0-1.1",
+      "scope": "external",
+      "source_identity": "BUILDINFO observation vulkan-tools 1.4.363.0-1.1"
+    },
+    {
+      "id": "mesa-utils",
+      "version": "9.0.0-7.1",
+      "scope": "external",
+      "source_identity": "BUILDINFO observation mesa-utils 9.0.0-7.1"
+    },
+    {
+      "id": "python-build",
+      "version": "1.6.1-1",
+      "scope": "build_only",
+      "source_identity": "BUILDINFO observation python-build 1.6.1-1"
+    },
+    {
+      "id": "python-installer",
+      "version": "1.1.0-1",
+      "scope": "build_only",
+      "source_identity": "BUILDINFO observation python-installer 1.1.0-1"
+    },
+    {
+      "id": "python-setuptools",
+      "version": "1:84.2.1-1",
+      "scope": "build_only",
+      "source_identity": "BUILDINFO observation python-setuptools 1:84.2.1-1"
+    },
+    {
+      "id": "python-wheel",
+      "version": "0.48.0-1",
+      "scope": "build_only",
+      "source_identity": "BUILDINFO observation python-wheel 0.48.0-1"
+    },
+    {
+      "id": "ge-proton",
+      "version": "GE-Proton11-14",
+      "scope": "external",
+      "source_identity": "Codex test observation; not release-pinned"
+    },
+    {
+      "id": "proton-cachyos",
+      "version": "NOT_PINNED",
+      "scope": "external",
+      "source_identity": "Official provider acquisition; not release-pinned"
+    },
+    {
+      "id": "steam-linux-runtime",
+      "version": "4.0.20261110.268882",
+      "scope": "external",
+      "source_identity": "Codex test observation; not release-pinned"
+    }
+  ]
+}

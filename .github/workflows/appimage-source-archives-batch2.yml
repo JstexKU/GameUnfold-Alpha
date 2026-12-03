@@ -1,0 +1,63 @@
+name: GU-040 AppImage source archive batch 2
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/appimage-source-archives-batch2.yml'
+      - 'packaging/release-evidence/appimage-source-archives-batch2.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  archives:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Fetch pinned authenticated source metadata
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-appimage-source-archives.XXXXXXXX")
+          echo "GU_SOURCE_ARCHIVES=$work" >> "$GITHUB_ENV"
+          mkdir "$work/input" "$work/downloads" "$work/reports"
+          timeout 180 gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15462195856/zip" > "$work/metadata.zip"
+          printf '%s  %s\n' 99b29707473794caea716c6869d0697b9707c12c6adb85dbd006ba0082a419cc "$work/metadata.zip" | sha256sum -c
+          bsdtar -xf "$work/metadata.zip" -C "$work/input" --no-same-owner
+          (cd "$work/input"; sha256sum -c SHA256SUMS)
+          python packaging/release-evidence/appimage-source-archives-batch2.py prepare "$work"
+      - name: Download exact source archives without extraction
+        shell: bash
+        run: |
+          set -euo pipefail
+          podman run --rm --pull=never --security-opt=no-new-privileges -v "$GU_SOURCE_ARCHIVES:/work:rw" dockerhub.timeweb.cloud/library/ubuntu:24.04 bash -ec '
+            set -euo pipefail
+            export LC_ALL=C
+            sed -i "s/^Types: deb$/Types: deb deb-src/" /etc/apt/sources.list.d/ubuntu.sources
+            grep -q "^Types: deb deb-src$" /etc/apt/sources.list.d/ubuntu.sources
+            apt-get -o APT::Update::Error-Mode=any -o Acquire::Retries=2 -o Acquire::http::Timeout=30 update
+            while IFS="$(printf "\t")" read -r name version; do
+              mkdir "/work/downloads/$name"
+              (cd "/work/downloads/$name"; timeout 240 apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=30 --download-only --only-source source "$name=$version")
+            done < /work/pins.tsv
+          '
+          python packaging/release-evidence/appimage-source-archives-batch2.py verify "$GU_SOURCE_ARCHIVES"
+          (cd "$GU_SOURCE_ARCHIVES/reports"; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS; sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-AppImage-source-archive-batch2
+          path: ${{ env.GU_SOURCE_ARCHIVES }}/reports/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_SOURCE_ARCHIVES:-}" in
+            "$RUNNER_TEMP"/gu-appimage-source-archives.*) rm -rf -- "$GU_SOURCE_ARCHIVES" ;;
+          esac

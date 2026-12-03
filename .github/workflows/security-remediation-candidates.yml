@@ -1,0 +1,90 @@
+name: GU-040 security remediation candidate selection
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/security-remediation-candidates.yml'
+      - 'packaging/release-evidence/security-remediation-candidates.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  candidates:
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [ubuntu, umu, arch]
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Fetch digest-pinned triage reports
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCOPE: ${{ matrix.scope }}
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-security-candidates.XXXXXXXX")
+          echo "GU_SECURITY_CANDIDATES=$work" >> "$GITHUB_ENV"
+          mkdir "$work/input" "$work/reports" "$work/indexes"
+          case "$SCOPE" in
+            ubuntu) id=15471850641; digest=6149bbb7f1587afc1d8248920f903779d4c75776dd95b5efe468d1d541495cd1 ;;
+            umu) id=15470587361; digest=e68e003db2e6a618ed04b1b86a220e3b9c47cdb07e3c95c08c224d0a747d0e8d ;;
+            arch) id=15470233427; digest=bd8bd5f23d5810e0db6c66803ab35997127a1626fc67985797f6e746eb7695f6 ;;
+            *) exit 1 ;;
+          esac
+          timeout 180 gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$work/input.zip"
+          printf '%s  %s\n' "$digest" "$work/input.zip" | sha256sum -c
+          bsdtar -xf "$work/input.zip" -C "$work/input" --no-same-owner
+          (cd "$work/input"; sha256sum -c SHA256SUMS)
+      - name: Resolve newest authenticated Ubuntu source records
+        if: matrix.scope == 'ubuntu'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python packaging/release-evidence/security-remediation-candidates.py prepare "$GU_SECURITY_CANDIDATES"
+          podman run --rm --pull=never --security-opt=no-new-privileges -v "$GU_SECURITY_CANDIDATES:/work:rw" dockerhub.timeweb.cloud/library/ubuntu:24.04 bash -ec '
+            set -euo pipefail
+            export LC_ALL=C
+            sed -i "s/^Types: deb$/Types: deb deb-src/" /etc/apt/sources.list.d/ubuntu.sources
+            grep -q "^Types: deb deb-src$" /etc/apt/sources.list.d/ubuntu.sources
+            apt-get -o APT::Update::Error-Mode=any -o Acquire::Retries=2 -o Acquire::http::Timeout=30 update
+            while IFS="$(printf "\t")" read -r name old; do
+              apt-cache showsrc --only-source "$name" > "/work/indexes/$name.txt"
+              best=""
+              while IFS= read -r candidate; do
+                if test -z "$best" || dpkg --compare-versions "$candidate" gt "$best"; then best="$candidate"; fi
+              done < <(awk -v wanted="$name" '"'"'$1=="Package:" {p=$2} $1=="Version:" && p==wanted {print $2}'"'"' "/work/indexes/$name.txt")
+              test -n "$best"
+              if dpkg --compare-versions "$best" gt "$old"; then relation=newer; elif dpkg --compare-versions "$best" eq "$old"; then relation=same; else relation=older; fi
+              printf "%s\t%s\t%s\n" "$name" "$best" "$relation" >> /work/candidate-versions.tsv
+            done < /work/pins.tsv
+          '
+      - name: Review upgrade candidates and residual blockers
+        shell: bash
+        env:
+          SCOPE: ${{ matrix.scope }}
+        run: |
+          set -euo pipefail
+          rc=0
+          python packaging/release-evidence/security-remediation-candidates.py "$SCOPE" "$GU_SECURITY_CANDIDATES" || rc=$?
+          (cd "$GU_SECURITY_CANDIDATES/reports"; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS; sha256sum -c SHA256SUMS)
+          exit "$rc"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && env.GU_SECURITY_CANDIDATES != ''
+        with:
+          name: GameUnfold-security-candidates-${{ matrix.scope }}
+          path: ${{ env.GU_SECURITY_CANDIDATES }}/reports/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_SECURITY_CANDIDATES:-}" in
+            "$RUNNER_TEMP"/gu-security-candidates.*) rm -rf -- "$GU_SECURITY_CANDIDATES" ;;
+          esac

@@ -1,0 +1,52 @@
+name: GU-040 Arch Offline evidence reconciliation
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/arch-offline-evidence.yml'
+      - 'packaging/release-evidence/arch-offline-evidence.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  reconcile:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify historical report archives and reconcile metadata
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-arch-offline-evidence.XXXXXXXX")
+          echo "GU_ARCH_OFFLINE=$work" >> "$GITHUB_ENV"
+          mkdir "$work/arch" "$work/offline" "$work/reports"
+          fetch_report() {
+            local id=$1 digest=$2 target=$3
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$work/$target.zip"
+            printf '%s  %s\n' "$digest" "$work/$target.zip" | sha256sum -c
+            bsdtar -xf "$work/$target.zip" -C "$work/$target" --no-same-owner
+            (cd "$work/$target"; sha256sum -c SHA256SUMS)
+          }
+          fetch_report 15317810825 dff06f48acc55919dca4d0248e7c4bc3354f224eda752940b227dcbea6e22737 arch
+          fetch_report 15318462359 888c069bca58e72c2a3bce92d6b9478ddb770eb1b9156aa1f3c5ccb7ca21037a offline
+          unset GH_TOKEN
+          python packaging/release-evidence/arch-offline-evidence.py "$work/arch" "$work/offline" "$work/reports/inventory.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-Arch-Offline-native-evidence
+          path: ${{ env.GU_ARCH_OFFLINE }}/reports/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_ARCH_OFFLINE:-}" in
+            "$RUNNER_TEMP"/gu-arch-offline-evidence.*) rm -rf -- "$GU_ARCH_OFFLINE" ;;
+          esac

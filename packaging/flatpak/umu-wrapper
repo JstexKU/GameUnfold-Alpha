@@ -1,0 +1,7 @@
+#!/bin/sh
+# Use private app storage, never the host Steam/UMU directory.
+set -eu
+test -f /.flatpak-info
+export container=flatpak
+export UMU_FOLDERS_PATH="$HOME/.var/app/io.github.JstexKU.GameUnfold/data/gameunfold/runtime"
+exec /usr/bin/python3 /app/libexec/gameunfold/umu-run "$@"

@@ -1,0 +1,84 @@
+name: GU-040 AppImage CPython notices
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/appimage-cpython-notices.yml'
+      - 'packaging/release-evidence/appimage-cpython-notices.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  notices:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Fetch verified owner candidate report
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-cpython-notices.XXXXXXXX")
+          echo "GU_CPYTHON_NOTICES=$work" >> "$GITHUB_ENV"
+          mkdir "$work/input" "$work/packages" "$work/reports"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15410603548/zip" > "$work/artifact.zip"
+          printf '%s  %s\n' 199f35319bb10d41c3561caa30ee08bb3e3fbfa7200b917e1ffe79749ca6cfdf "$work/artifact.zip" | sha256sum -c
+          bsdtar -xf "$work/artifact.zip" -C "$work/input" --no-same-owner
+          (cd "$work/input"; sha256sum -c SHA256SUMS)
+          cp packaging/release-evidence/appimage-cpython-notices.py "$work/"
+          python - "$work" <<'PY'
+          import json
+          import re
+          import sys
+          from pathlib import Path
+          work = Path(sys.argv[1])
+          data = json.loads((work / "input/appimage-native-owner-candidates.json").read_text())
+          pins = {n: v for n, v in data["package_list"].items() if n.startswith(("python3.12", "libpython3.12"))}
+          assert "python3.12-minimal" in pins and "libpython3.12-stdlib" in pins
+          print("Historical CPython packages:", pins)
+          for name, version in pins.items():
+              assert re.fullmatch(r"[a-z0-9][a-z0-9+.-]*", name)
+              assert re.fullmatch(r"[0-9][a-zA-Z0-9.+:~\-]*", version)
+          (work / "pins.tsv").write_text("".join(f"{n}\t{v}\n" for n, v in sorted(pins.items())))
+          PY
+      - name: Download exact Ubuntu packages and inspect without installing them
+        shell: bash
+        run: |
+          set -euo pipefail
+          podman run --rm --pull=never --security-opt=no-new-privileges -v "$GU_CPYTHON_NOTICES:/work:rw" dockerhub.timeweb.cloud/library/ubuntu:24.04 bash -ec '
+            export LC_ALL=C
+            apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 update
+            cd /work/packages
+            while IFS="$(printf "\t")" read -r name version; do
+              temp=$(mktemp -d /work/packages/download.XXXXXXXX)
+              if (cd "$temp"; apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=30 download "$name=$version"); then
+                files=("$temp"/*.deb)
+                test "${#files[@]}" = 1 && test -f "${files[0]}"
+                mv "${files[0]}" "$name.deb"
+              else
+                echo "OPEN: exact package unavailable $name=$version"
+              fi
+              rm -rf "$temp"
+            done < /work/pins.tsv
+            python3 --version || apt-get install -y --no-install-recommends python3
+            python3 /work/appimage-cpython-notices.py /work/input/appimage-native-owner-candidates.json /work/packages /work/reports
+          '
+          (cd "$GU_CPYTHON_NOTICES/reports"; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS; sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-AppImage-CPython-notices
+          path: ${{ env.GU_CPYTHON_NOTICES }}/reports/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_CPYTHON_NOTICES:-}" in
+            "$RUNNER_TEMP"/gu-cpython-notices.*) rm -rf -- "$GU_CPYTHON_NOTICES" ;;
+          esac

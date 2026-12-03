@@ -1,0 +1,23 @@
+name: Alpha feedback / Отзыв об Alpha
+description: Compatibility and usability feedback, including successful tests
+title: "[Alpha feedback] "
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version and revision / Версия и ревизия
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Linux distribution, CPU/GPU, graphics driver / Система
+    validations:
+      required: true
+  - type: textarea
+    id: feedback
+    attributes:
+      label: What worked, what did not, and suggestions / Что работает и что улучшить
+      description: Share observations, not private files or credentials.
+    validations:
+      required: true

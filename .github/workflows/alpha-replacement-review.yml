@@ -1,0 +1,44 @@
+name: GU-044 replacement Arch Alpha exact review
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/alpha-replacement-review.yml'
+      - 'docs/release-evidence/alpha-replacement-candidate.json'
+      - 'packaging/release-evidence/alpha-replacement-review.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Review existing pinned artifact without building or installing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-alpha-replacement.XXXXXXXX")
+          echo "GU_ALPHA_REPLACEMENT=$work" >> "$GITHUB_ENV"
+          PYTHONPATH=scripts /usr/bin/python packaging/release-evidence/alpha-replacement-review.py "$work"
+          (cd "$work/reports"; sha256sum -- * > "$work/SHA256SUMS"; mv "$work/SHA256SUMS" .; sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-Alpha-replacement-review
+          path: ${{ env.GU_ALPHA_REPLACEMENT }}/reports/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Clean job-local files
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_ALPHA_REPLACEMENT:-}" in
+            "$RUNNER_TEMP"/gu-alpha-replacement.*) rm -rf -- "$GU_ALPHA_REPLACEMENT" ;;
+          esac

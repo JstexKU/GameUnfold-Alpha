@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+<defs>
+<linearGradient id="cyan" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#12e2f1"/><stop offset="1" stop-color="#11bde9"/></linearGradient>
+<linearGradient id="facet" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#17d8f0"/><stop offset="1" stop-color="#a63ed9"/></linearGradient>
+<linearGradient id="tile" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#303846"/><stop offset="1" stop-color="#191d26"/></linearGradient>
+</defs>
+<rect x="8" y="8" width="240" height="240" rx="44" fill="url(#tile)"/>
+<g transform="translate(21.4 83.72) scale(.82)">
+<path d="M119 4 H54 C21 4 4 24 4 53 C4 84 21 104 53 104 H119 V43 H70 L54 64 H93 V81 H55 C38 81 30 72 30 53 C30 36 39 27 55 27 H103 Z" fill="url(#cyan)"/>
+<path d="M134 4 H161 V52 C161 73 169 81 191 81 H198 C220 81 228 73 228 52 V4 H255 V53 C255 87 236 104 198 104 H190 C152 104 134 87 134 53 Z" fill="url(#cyan)"/>
+<path d="M228 4 H255 L228 46 Z" fill="url(#facet)"/>
+<path d="M136 72 Q145 97 164 100 L205 81 H190 Q162 81 161 58 Z" fill="url(#facet)" opacity=".9"/>
+</g>
+</svg>

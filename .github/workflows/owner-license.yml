@@ -1,0 +1,21 @@
+name: GU-040 owner license decision
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/owner-license.yml'
+      - 'packaging/release-evidence/owner-license.py'
+      - 'LICENSE'
+      - 'docs/LICENSE_DECISION.md'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python packaging/release-evidence/owner-license.py

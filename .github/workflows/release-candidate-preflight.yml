@@ -1,0 +1,60 @@
+name: GU-040 release candidate preflight evidence
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/release-candidate-preflight.yml'
+      - 'packaging/release-evidence/release-candidate-preflight.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preflight:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Reconcile historical blockers and verify candidate refusal
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-candidate-preflight.XXXXXXXX")
+          echo "GU_CANDIDATE_PREFLIGHT=$work" >> "$GITHUB_ENV"
+          mkdir "$work/input" "$work/reports"
+          fetch_report() {
+            local id=$1 digest=$2 scope=$3
+            mkdir "$work/input/$scope"
+            timeout 180 gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$work/$scope.zip"
+            printf '%s  %s\n' "$digest" "$work/$scope.zip" | sha256sum -c
+            bsdtar -xf "$work/$scope.zip" -C "$work/input/$scope" --no-same-owner
+            (cd "$work/input/$scope"; sha256sum -c SHA256SUMS)
+          }
+          fetch_report 15470624341 b5fd2bc7f5886900da1ec8cd27162764e5f6c2e4fb444a1e18d7f6b0389f1090 ubuntu
+          fetch_report 15469989914 63acaf33acc7b7e3dd74f306e93089a7773f4310d2fde1091748b83b83547134 umu
+          fetch_report 15470094886 cf4ee8bc4c1f5eed7f396dd9a31410868aa987ff2042458cb8e18117271f2756 arch
+          unset GH_TOKEN
+          python packaging/release-evidence/release-candidate-preflight.py report "$work"
+          for format in arch deb rpm appimage flatpak offline; do
+            rc=0
+            python packaging/release-evidence/release-candidate-preflight.py check "$work" "$format" || rc=$?
+            test "$rc" = 3
+          done
+          (cd "$work/reports"; sha256sum candidate-preflight.json > SHA256SUMS; sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-release-candidate-preflight
+          path: ${{ env.GU_CANDIDATE_PREFLIGHT }}/reports/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_CANDIDATE_PREFLIGHT:-}" in
+            "$RUNNER_TEMP"/gu-candidate-preflight.*) rm -rf -- "$GU_CANDIDATE_PREFLIGHT" ;;
+          esac

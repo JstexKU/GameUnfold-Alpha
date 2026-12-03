@@ -1,0 +1,43 @@
+name: GU-044 external runtime acquisition review
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/alpha-external-runtimes.yml'
+      - 'packaging/release-evidence/alpha-external-runtimes.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Review official UMU and Proton releases without execution
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONPATH: scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-alpha-external.XXXXXXXX")
+          echo "GU_ALPHA_EXTERNAL=$work" >> "$GITHUB_ENV"
+          python packaging/release-evidence/alpha-external-runtimes.py "$work"
+          (cd "$work/reports"; sha256sum -- *.json *.sha512sum > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-Alpha-external-runtime-review
+          path: ${{ env.GU_ALPHA_EXTERNAL }}/reports/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_ALPHA_EXTERNAL:-}" in
+            "$RUNNER_TEMP"/gu-alpha-external.*) rm -rf -- "$GU_ALPHA_EXTERNAL" ;;
+          esac

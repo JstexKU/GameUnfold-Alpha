@@ -1,0 +1,53 @@
+name: GU-040 signed manifest verification
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - 'packaging/release-evidence/verify-release-manifest.py'
+      - 'packaging/release-evidence/test-release-manifest.py'
+      - '.github/workflows/release-signature.yml'
+permissions:
+  contents: read
+jobs:
+  manifest:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Test disposable OpenPGP manifest policy
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          for tool in gpg gpgv gpgconf; do command -v "$tool"; done
+          work=$(mktemp -d "$RUNNER_TEMP/gameunfold-signature.XXXXXXXX")
+          echo "GU_SIGNATURE_REPORT=$work" >> "$GITHUB_ENV"
+          git rev-parse HEAD > "$work/source-revision.txt"
+          gpgv --version > "$work/gpgv-version.txt"
+          # Keep all private key material under a separate auto-cleaned
+          # temporary directory. Only stdout test outcomes are retained.
+          /usr/bin/python packaging/release-evidence/test-release-manifest.py "$(git rev-parse HEAD)" | tee "$work/test-report.txt"
+          grep -Fx 'PASS: disposable-key manifest verification and negative scenarios' "$work/test-report.txt"
+      - name: Retain test outcomes only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-disposable-signature-evidence
+          path: ${{ env.GU_SIGNATURE_REPORT }}/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Clean reports
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_SIGNATURE_REPORT:-}" in
+            "$RUNNER_TEMP"/gameunfold-signature.*)
+              if [ -d "$GU_SIGNATURE_REPORT" ] && [ ! -L "$GU_SIGNATURE_REPORT" ] &&
+                 [ "$(dirname -- "$GU_SIGNATURE_REPORT")" = "$RUNNER_TEMP" ]; then
+                rm -rf -- "$GU_SIGNATURE_REPORT"
+              fi
+              ;;
+          esac

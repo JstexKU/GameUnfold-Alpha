@@ -1,0 +1,59 @@
+name: GU-039 live Steam Store and CDN
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - 'packaging/acceptance/live-steam.py'
+      - '.github/workflows/live-steam.yml'
+permissions:
+  contents: read
+concurrency:
+  group: live-steam-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  steam:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Check actual public Steam endpoints and private cache
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          work=$(mktemp -d "$RUNNER_TEMP/gameunfold-steam.XXXXXXXX")
+          echo "GU_STEAM_WORK=$work" >> "$GITHUB_ENV"
+          mkdir "$work/fixtures"
+          python -m venv "$work/venv"
+          py="$work/venv/bin/python"
+          bash scripts/ci-python-dependencies.sh "$py"
+          "$work/venv/bin/ruff" check packaging/acceptance/live-steam.py
+          mkdir "$work/home"
+          export HOME="$work/home" XDG_DATA_HOME="$work/data" XDG_CONFIG_HOME="$work/config"
+          export XDG_CACHE_HOME="$work/cache" XDG_STATE_HOME="$work/state" QT_QPA_PLATFORM=offscreen
+          timeout -k 5s 240s "$py" -I -B -u packaging/acceptance/live-steam.py "$work/fixtures" | tee "$work/report.txt"
+          grep -Fx 'PASS: live Steam search, localized metadata and CDN cover acceptance' "$work/report.txt"
+      - name: Collect evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-live-steam
+          path: |
+            ${{ env.GU_STEAM_WORK }}/report.txt
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Clean job fixture
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_STEAM_WORK:-}" in
+            "$RUNNER_TEMP"/gameunfold-steam.*)
+              if [ -d "$GU_STEAM_WORK" ] && [ ! -L "$GU_STEAM_WORK" ] &&
+                 [ "$(dirname -- "$GU_STEAM_WORK")" = "$RUNNER_TEMP" ]; then
+                rm -rf -- "$GU_STEAM_WORK"
+              fi
+              ;;
+          esac

@@ -1,0 +1,41 @@
+name: GU-040 candidate acceptance evidence contract
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/candidate-acceptance-contract.yml'
+      - 'packaging/release-evidence/verify-candidate-acceptance.py'
+      - 'packaging/release-evidence/test-candidate-acceptance.py'
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Test revision and evidence binding
+        shell: bash
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-acceptance-contract.XXXXXXXX")
+          echo "GU_ACCEPTANCE_CONTRACT=$work" >> "$GITHUB_ENV"
+          git rev-parse HEAD > "$work/source-revision.txt"
+          python packaging/release-evidence/test-candidate-acceptance.py | tee "$work/test-report.txt"
+          (cd "$work"; sha256sum source-revision.txt test-report.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-candidate-acceptance-contract
+          path: ${{ env.GU_ACCEPTANCE_CONTRACT }}/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_ACCEPTANCE_CONTRACT:-}" in
+            "$RUNNER_TEMP"/gu-acceptance-contract.*) rm -rf -- "$GU_ACCEPTANCE_CONTRACT" ;;
+          esac

@@ -1,0 +1,8 @@
+# Test-tool versions observed in successful baseline CI 45769230904.
+# Not a hash lock; update deliberately after validation. Qt remains unpinned in normal CI.
+pytest==9.2.0
+ruff==0.17.6
+iniconfig==2.3.1
+packaging==26.4
+pluggy==1.7.0
+pygments==2.21.0

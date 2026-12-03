@@ -1,0 +1,91 @@
+name: GU-040 Offline Base provenance
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - 'packaging/release-evidence/offline-provenance.py'
+      - 'packaging/release-evidence/offline-inventory.sh'
+      - '.github/workflows/offline-provenance.yml'
+permissions:
+  contents: read
+concurrency:
+  group: offline-provenance-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  inventory:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Resolve and verify cached signed snapshot without network
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          test "$(podman info --format '{{.Host.Security.Rootless}}')" = true
+          snapshot=2026/11/26
+          image=dockerhub.timeweb.cloud/library/archlinux:base
+          podman image exists "$image"
+          work=$(mktemp -d "$RUNNER_TEMP/gameunfold-offline-inventory.XXXXXXXX")
+          echo "GU_OFFLINE_INVENTORY=$work" >> "$GITHUB_ENV"
+          mkdir "$work/reports" "$work/input"
+          cache="$HOME/.cache/gameunfold-ci/arch-offline"
+          test -d "$cache/2026-11-26/packages"
+          exec 9>"$cache/lock"
+          flock -w 900 9
+          podman image inspect --format '{{.Id}} {{.Digest}} {{.RepoDigests}}' "$image" > "$work/reports/image.txt"
+          for step in resolve verify; do
+            podman run --rm --pull=never --network=none --security-opt=no-new-privileges \
+              -v "$cache:/snapshot-cache:ro" -v "$work/input:/output:rw" \
+              -v "$PWD/packaging/arch/offline/$step.sh:/step.sh:ro" "$image" bash /step.sh "$snapshot"
+          done
+          bash -n packaging/release-evidence/offline-inventory.sh
+          podman run --rm --pull=never --network=none --security-opt=no-new-privileges \
+            -v "$cache:/snapshot-cache:ro" -v "$work/input:/output:rw" \
+            -v "$PWD/packaging/release-evidence/offline-inventory.sh:/inventory.sh:ro" \
+            "$image" bash /inventory.sh "$snapshot"
+      - name: Reconcile package inventory and verify report
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$GU_OFFLINE_INVENTORY"
+          revision=$(git rev-parse HEAD)
+          (cd "$work/input"; sha256sum -c SHA256SUMS; sha256sum -c verified-packages.sha256)
+          args=("$work/input" "$work/reports" "$revision")
+          /usr/bin/python packaging/release-evidence/offline-provenance.py "${args[@]}"
+          /usr/bin/python packaging/release-evidence/offline-provenance.py "${args[@]}" --verify
+          cp "$work/reports/offline-snapshot.cdx.json" "$work/original.json"
+          printf '\n' >> "$work/reports/offline-snapshot.cdx.json"
+          if /usr/bin/python packaging/release-evidence/offline-provenance.py "${args[@]}" --verify; then
+            echo "Tampered report accepted" >&2; exit 1
+          fi
+          mv "$work/original.json" "$work/reports/offline-snapshot.cdx.json"
+          /usr/bin/python packaging/release-evidence/offline-provenance.py "${args[@]}" --verify
+          cp "$work/input/"{snapshot.txt,bundle-dependencies.txt,bundle-sizes.txt,verified-packages.txt,verified-packages.sha256,host-graphics-packages.txt,required-host-providers.txt,repository-db-sha256.txt} "$work/reports/"
+          printf '%s\n' "$revision" > "$work/reports/source-revision.txt"
+          (cd "$work/reports"; sha256sum -- * > "$work/SHA256SUMS"; mv "$work/SHA256SUMS" .; sha256sum -c SHA256SUMS)
+      - name: Retain evidence only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-Offline-Base-provenance
+          path: ${{ env.GU_OFFLINE_INVENTORY }}/reports/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Clean job-owned fixture
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_OFFLINE_INVENTORY:-}" in
+            "$RUNNER_TEMP"/gameunfold-offline-inventory.*)
+              if [ -d "$GU_OFFLINE_INVENTORY" ] && [ ! -L "$GU_OFFLINE_INVENTORY" ] &&
+                 [ "$(dirname -- "$GU_OFFLINE_INVENTORY")" = "$RUNNER_TEMP" ]; then
+                podman unshare rm -rf -- "$GU_OFFLINE_INVENTORY"
+              fi
+              ;;
+          esac

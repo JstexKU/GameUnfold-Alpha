@@ -1,0 +1,84 @@
+name: GU-040 Qt wheel scope audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - 'packaging/qt-audit/**'
+      - '.github/workflows/qt-wheel-scope.yml'
+permissions:
+  contents: read
+jobs:
+  essentials:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Inventory exact cached wheels and install only Essentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          python -c 'import sys; assert sys.version_info[:2] == (3, 14)'
+          work=$(mktemp -d "$RUNNER_TEMP/gameunfold-qt-scope.XXXXXXXX")
+          echo "GU_QT_SCOPE=$work" >> "$GITHUB_ENV"
+          mkdir "$work/reports" "$work/home" "$work/config" "$work/data" "$work/cache" "$work/state"
+          revision=$(git rev-parse HEAD)
+          printf '%s\n' "$revision" > "$work/reports/source-revision.txt"
+          cache="$HOME/.cache/gameunfold-ci/python-wheels/cpython-314"
+          key=$(sha256sum pyproject.toml requirements/ci-tools.txt | sha256sum | cut -d ' ' -f1)
+          wheels="$cache/$key"
+          exec 9>"$cache/lock"
+          flock -w 300 9
+          test -d "$wheels" && test ! -L "$wheels"
+          (cd "$wheels"; sha256sum --check --strict SHA256SUMS)
+          python packaging/qt-audit/wheel-scope.py inventory "$PWD" "$work/reports" \
+            --wheelhouse "$wheels" --revision "$revision" | tee "$work/reports/inventory.txt"
+          python -m venv "$work/venv"
+          "$work/venv/bin/python" -m pip install --no-index --find-links "$wheels" \
+            --only-binary=:all: 'PySide6-Essentials==6.12.0' 'shiboken6==6.12.0'
+          "$work/venv/bin/python" -m pip check
+          "$work/venv/bin/python" -m pip freeze > "$work/reports/minimal-distributions.txt"
+          flock -u 9
+      - name: Probe actual isolated Qt runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$GU_QT_SCOPE"
+          export HOME="$work/home" XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data"
+          export XDG_CACHE_HOME="$work/cache" XDG_STATE_HOME="$work/state"
+          unset PYTHONPATH PYTHONHOME QT_PLUGIN_PATH QT_QPA_PLATFORM_PLUGIN_PATH
+          for mode in offscreen xcb; do
+            mkdir "$work/$mode"
+            if [[ "$mode" = xcb ]]; then
+              xvfb-run -a env QT_QPA_PLATFORM=xcb "$work/venv/bin/python" \
+                packaging/qt-audit/wheel-scope.py smoke "$PWD" "$work/$mode" \
+                2>&1 | tee "$work/reports/$mode.txt"
+            else
+              env QT_QPA_PLATFORM=offscreen "$work/venv/bin/python" \
+                packaging/qt-audit/wheel-scope.py smoke "$PWD" "$work/$mode" \
+                2>&1 | tee "$work/reports/$mode.txt"
+            fi
+          done
+      - name: Retain reports only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-Qt-wheel-scope
+          path: ${{ env.GU_QT_SCOPE }}/reports/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Clean disposable environment
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_QT_SCOPE:-}" in
+            "$RUNNER_TEMP"/gameunfold-qt-scope.*)
+              if [ -d "$GU_QT_SCOPE" ] && [ ! -L "$GU_QT_SCOPE" ] &&
+                 [ "$(dirname -- "$GU_QT_SCOPE")" = "$RUNNER_TEMP" ]; then
+                rm -rf -- "$GU_QT_SCOPE"
+              fi
+              ;;
+          esac

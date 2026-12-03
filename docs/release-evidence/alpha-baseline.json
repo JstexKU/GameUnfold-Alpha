@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "target_release": "v0.1.0-alpha.1",
+  "feature_freeze": true,
+  "baseline": {
+    "revision": "162e092087a94c45b593ebeb9b33b6ff08e3aaed",
+    "version": "0.0.30",
+    "linux_run": 46729858249,
+    "arch_run": 46729858160,
+    "arch_attempt": 2,
+    "artifact_id": 15534645638,
+    "artifact_sha256": "941103730e1b584c997c56dea1baabbc4da8c56c8e5fc5c8c24b3585db2c91c9"
+  },
+  "scope": {
+    "priority": "arch",
+    "deferred": [
+      "deb",
+      "rpm",
+      "appimage",
+      "flatpak",
+      "offline"
+    ]
+  },
+  "publication": "BLOCKED",
+  "gates": {
+    "exact_payload_review": "OPEN",
+    "native_security": "OPEN",
+    "source_and_rights": "OPEN",
+    "version_mapping": "OPEN",
+    "production_signing": "OPEN",
+    "physical_acceptance": "OPEN",
+    "owner_publication_approval": "OPEN"
+  }
+}

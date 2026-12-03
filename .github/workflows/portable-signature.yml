@@ -1,0 +1,89 @@
+name: GU-040 portable signature fixtures
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - 'packaging/release-evidence/portable-signature-fixture.sh'
+      - '.github/workflows/portable-signature.yml'
+permissions:
+  contents: read
+jobs:
+  signature:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [appimage, flatpak]
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 20
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify portable binary signatures and OSTree trust
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          work=$(mktemp -d "$RUNNER_TEMP/gameunfold-portable-signature.XXXXXXXX")
+          echo "GU_PORTABLE_SIGNATURE=$work" >> "$GITHUB_ENV"
+          revision=$(git rev-parse HEAD)
+          printf '%s\n' "$revision" > "$work/source-revision.txt"
+          script="$PWD/packaging/release-evidence/portable-signature-fixture.sh"
+          verifier="$PWD/packaging/release-evidence/verify-release-manifest.py"
+          bash -n "$script"
+          if [[ "$TARGET" = flatpak ]]; then
+            for tool in flatpak ostree gpg gpgv gpgconf python3; do command -v "$tool"; done
+            bash "$script" "$TARGET" "$revision" "$verifier" 2>&1 | tee "$work/test-report.txt"
+          else
+            test "$(podman info --format '{{.Host.Security.Rootless}}')" = true
+            image=dockerhub.timeweb.cloud/library/ubuntu:24.04
+            cache="$HOME/.cache/gameunfold-ci/ubuntu-24.04"
+            podman image exists "$image"
+            mkdir -p "$cache/apt"
+            exec 9>"$cache/lock"
+            flock -w 900 9
+            test -s "$cache/appimage-tools/appimagetool-1.9.1"
+            test -s "$cache/appimage-tools/runtime-20251108"
+            fixture="gu-appimage-sign-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            fixture_image="localhost/$fixture:ci"
+            trap 'podman rm -f "$fixture" >/dev/null 2>&1 || true; podman image rm "$fixture_image" >/dev/null 2>&1 || true' EXIT
+            podman run --name "$fixture" --pull=never --security-opt=no-new-privileges \
+              -v "$cache/apt:/var/cache/apt/archives:rw" "$image" bash -ec '
+                export DEBIAN_FRONTEND=noninteractive
+                rm -f /etc/apt/apt.conf.d/docker-clean
+                apt-get update
+                apt-get install -y --no-install-recommends gnupg python3 file squashfs-tools desktop-file-utils ca-certificates
+              ' 2>&1 | tee "$work/prepare.txt"
+            podman commit "$fixture" "$fixture_image"
+            podman rm "$fixture"
+            podman run --rm --pull=never --network=none --security-opt=no-new-privileges \
+              -v "$cache/appimage-tools:/appimage-tools:ro" -v "$script:/fixture.sh:ro" \
+              -v "$verifier:/verify-release-manifest.py:ro" "$fixture_image" \
+              bash /fixture.sh "$TARGET" "$revision" /verify-release-manifest.py 2>&1 | tee "$work/test-report.txt"
+          fi
+          grep -Fx "PASS: $TARGET portable signature fixture" "$work/test-report.txt"
+      - name: Retain test outcomes only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-portable-signatures-${{ matrix.target }}
+          path: ${{ env.GU_PORTABLE_SIGNATURE }}/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Clean reports
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_PORTABLE_SIGNATURE:-}" in
+            "$RUNNER_TEMP"/gameunfold-portable-signature.*)
+              if [ -d "$GU_PORTABLE_SIGNATURE" ] && [ ! -L "$GU_PORTABLE_SIGNATURE" ] &&
+                 [ "$(dirname -- "$GU_PORTABLE_SIGNATURE")" = "$RUNNER_TEMP" ]; then
+                rm -rf -- "$GU_PORTABLE_SIGNATURE"
+              fi
+              ;;
+          esac

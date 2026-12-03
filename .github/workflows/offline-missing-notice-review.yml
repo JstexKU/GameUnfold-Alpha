@@ -1,0 +1,55 @@
+name: GU-040 Offline missing notice review
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/offline-missing-notice-review.yml'
+      - 'packaging/release-evidence/offline-missing-notice-review.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  assemble:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Assemble original notice evidence and verify checksums
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-offline-missing-notice-review.XXXXXXXX")
+          echo "GU_OFFLINE_MISSING=$work" >> "$GITHUB_ENV"
+          fetch_report() {
+            local id=$1 digest=$2 target=$3
+            mkdir "$work/$target"
+            echo "Fetching evidence $target ($id)"
+            timeout 180 gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$work/$target.zip"
+            printf '%s  %s\n' "$digest" "$work/$target.zip" | sha256sum -c
+            bsdtar -xf "$work/$target.zip" -C "$work/$target" --no-same-owner
+            (cd "$work/$target"; sha256sum -c SHA256SUMS)
+          }
+          fetch_report 15423743640 01fae92f1e5855fb282db33d0c0a5139b0fb6a4042a2b4c76d464b92f5c9aa8f original
+          fetch_report 15423938578 045f4c3184e70629a96378241caaa4b8cf45ab5fdd3fe576892e8fc49e646da1 common
+          fetch_report 15318462359 888c069bca58e72c2a3bce92d6b9478ddb770eb1b9156aa1f3c5ccb7ca21037a provenance
+          unset GH_TOKEN
+          python packaging/release-evidence/offline-missing-notice-review.py "$work" "$work/reports"
+          (cd "$work/reports"; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS; sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-Offline-missing-notice-review
+          path: ${{ env.GU_OFFLINE_MISSING }}/reports/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_OFFLINE_MISSING:-}" in
+            "$RUNNER_TEMP"/gu-offline-missing-notice-review.*) rm -rf -- "$GU_OFFLINE_MISSING" ;;
+          esac

@@ -1,0 +1,89 @@
+name: GU-040 AppImage historical Ubuntu source recovery
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/appimage-historical-source.yml'
+      - 'packaging/release-evidence/appimage-historical-source.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  recover:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Fetch verified historical source metadata
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-appimage-historical-source.XXXXXXXX")
+          echo "GU_HISTORICAL_SOURCE=$work" >> "$GITHUB_ENV"
+          mkdir "$work/input" "$work/reports" "$work/attempts"
+          timeout 180 gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15462195856/zip" > "$work/metadata.zip"
+          printf '%s  %s\n' 99b29707473794caea716c6869d0697b9707c12c6adb85dbd006ba0082a419cc "$work/metadata.zip" | sha256sum -c
+          bsdtar -xf "$work/metadata.zip" -C "$work/input" --no-same-owner
+          (cd "$work/input"; sha256sum -c SHA256SUMS)
+          python packaging/release-evidence/appimage-historical-source.py prepare "$work"
+      - name: Query signed Ubuntu archive snapshots and recover only missing versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          python packaging/release-evidence/appimage-historical-source.py direct "$GU_HISTORICAL_SOURCE"
+          test -s /etc/ssl/certs/ca-certificates.crt
+          cp -L /etc/ssl/certs/ca-certificates.crt "$GU_HISTORICAL_SOURCE/ca-certificates.crt"
+          podman run --rm --pull=never --security-opt=no-new-privileges -v "$GU_HISTORICAL_SOURCE:/work:rw" dockerhub.timeweb.cloud/library/ubuntu:24.04 bash -ec '
+            set -euo pipefail
+            export LC_ALL=C
+            for snapshot in 20261130T090000Z 20261129T120000Z 20261201T071000Z; do
+              attempt="/work/attempts/$snapshot"
+              mkdir "$attempt"
+              printf "%s\n" "Types: deb-src" "URIs: https://snapshot.ubuntu.com/ubuntu/$snapshot/" "Suites: noble noble-updates noble-security" "Components: main restricted universe multiverse" "Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg" "Check-Valid-Until: no" > /etc/apt/sources.list.d/ubuntu.sources
+              cat /etc/apt/sources.list.d/ubuntu.sources
+              rm -rf /var/lib/apt/lists/*
+              if timeout 240 apt-get -o Acquire::https::CaInfo=/work/ca-certificates.crt -o APT::Update::Error-Mode=any -o Acquire::Retries=1 -o Acquire::http::Timeout=30 update > "$attempt/update.log" 2>&1; then
+                touch "$attempt/index-ok"
+                tail -n 10 "$attempt/update.log"
+              else
+                echo "OPEN: snapshot index unavailable $snapshot"
+                cat "$attempt/update.log"
+                continue
+              fi
+              while IFS="$(printf "\t")" read -r name version; do
+                if test -f "/work/$name.downloaded"; then continue; fi
+                mkdir "$attempt/$name"
+                apt-cache showsrc --only-source "$name" > "$attempt/$name/metadata.txt" 2> "$attempt/$name/query.log" || continue
+                mkdir "$attempt/$name/files"
+                if (cd "$attempt/$name/files"; timeout 240 apt-get -o Acquire::https::CaInfo=/work/ca-certificates.crt -o Acquire::Retries=1 -o Acquire::http::Timeout=30 --download-only --only-source source "$name=$version") > "$attempt/$name/download.log" 2>&1; then
+                  printf "%s\n" "$snapshot" > "/work/$name.downloaded"
+                else
+                  tail -n 8 "$attempt/$name/download.log"
+                fi
+              done < /work/pins.tsv
+              if test -f /work/icu.downloaded && test -f /work/expat.downloaded && test -f /work/libsndfile.downloaded; then break; fi
+            done
+          '
+          rc=0
+          python packaging/release-evidence/appimage-historical-source.py verify "$GU_HISTORICAL_SOURCE" || rc=$?
+          (cd "$GU_HISTORICAL_SOURCE/reports"; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS; sha256sum -c SHA256SUMS)
+          exit "$rc"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && env.GU_HISTORICAL_SOURCE != ''
+        with:
+          name: GameUnfold-AppImage-historical-source-recovery
+          path: ${{ env.GU_HISTORICAL_SOURCE }}/reports/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_HISTORICAL_SOURCE:-}" in
+            "$RUNNER_TEMP"/gu-appimage-historical-source.*) rm -rf -- "$GU_HISTORICAL_SOURCE" ;;
+          esac

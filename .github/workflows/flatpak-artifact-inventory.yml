@@ -1,0 +1,62 @@
+name: GU-040 Flatpak ELF inventory
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/flatpak-artifact-inventory.yml'
+      - 'packaging/release-evidence/flatpak-artifact-inventory.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inventory:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Inspect accepted Flatpak bundle without installing
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          for tool in gh bsdtar readelf python flatpak ostree; do command -v "$tool"; done
+          work=$(mktemp -d "$RUNNER_TEMP/gu-flatpak-inventory.XXXXXXXX")
+          echo "GU_FLATPAK_INVENTORY=$work" >> "$GITHUB_ENV"
+          mkdir "$work/input" "$work/reports"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15355283451/zip" > "$work/artifact.zip"
+          printf '%s  %s\n' 23fce0482637df65c76a4d8bcf47095f8d24e5b2c9c75d83802e5f80ff3179a9 "$work/artifact.zip" | sha256sum -c
+          bsdtar -xf "$work/artifact.zip" -C "$work/input" --no-same-owner
+          unset GH_TOKEN
+          (cd "$work/input"; sha256sum -c SHA256SUMS)
+          revision=d633177c6237a8c40a120f71f03da0481566cee9
+          test "$(cat "$work/input/source-revision.txt")" = "$revision"
+          package="$work/input/GameUnfold-development-${revision:0:12}-x86_64.flatpak"
+          test -f "$package"
+          commit=$(cat "$work/input/ostree-commit.txt")
+          [[ "$commit" =~ ^[0-9a-f]{64}$ ]]
+          ostree --repo="$work/repo" init --mode=archive
+          flatpak build-import-bundle "$work/repo" "$package"
+          test "$(ostree --repo="$work/repo" rev-parse app/io.github.JstexKU.GameUnfold/x86_64/master)" = "$commit"
+          ostree --repo="$work/repo" checkout --user-mode "$commit" "$work/checkout"
+          cp "$work/checkout/metadata" "$work/reports/flatpak-metadata.txt"
+          python packaging/release-evidence/flatpak-artifact-inventory.py "$work/checkout/files" "$package" "$work/reports/inventory.json" "$revision" flatpak "$commit"
+          printf '%s\n' "$commit" > "$work/reports/ostree-commit.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: GameUnfold-Flatpak-native-inventory
+          path: ${{ env.GU_FLATPAK_INVENTORY }}/reports/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_FLATPAK_INVENTORY:-}" in
+            "$RUNNER_TEMP"/gu-flatpak-inventory.*) rm -rf -- "$GU_FLATPAK_INVENTORY" ;;
+          esac

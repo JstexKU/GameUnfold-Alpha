@@ -1,0 +1,70 @@
+name: GU-035 local Arch Offline assembly
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - 'packaging/arch/local/**'
+      - '.github/workflows/arch-local-assembly.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  assemble:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify pinned acquisition lock and assemble from existing cache
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-local-assembly.XXXXXXXX")
+          echo "GU_LOCAL_ASSEMBLY=$work" >> "$GITHUB_ENV"
+          mkdir "$work/input" "$work/reports"
+          timeout 180 gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15467069042/zip" > "$work/input.zip"
+          printf '%s  %s\n' 401e561a9f0646eb98db7ef40d87d3c1b617e6d75e701d6e15fb20d9f146932c "$work/input.zip" | sha256sum -c
+          bsdtar -xf "$work/input.zip" -C "$work/input" --no-same-owner
+          (cd "$work/input"; sha256sum -c SHA256SUMS)
+          unset GH_TOKEN
+          lock="$work/input/arch-upstream-lock.json"
+          pin=$(sha256sum "$lock" | cut -d' ' -f1)
+          bash -n packaging/arch/local/assemble.sh
+          python3 packaging/arch/local/test-cache-status.py
+          python3 packaging/arch/local/test-verify-transfer.py
+          mkdir "$work/negative"
+          if python3 packaging/arch/local/lock-plan.py "$lock" "$(printf '%064d' 0)" "$work/negative"; then
+            echo "Invalid lock digest accepted" >&2; exit 1
+          fi
+          test -z "$(ls -A "$work/negative")"
+          bash packaging/arch/local/assemble.sh "$lock" "$pin" "$work/local" --fetch-missing
+          result="$work/local/result"
+          (cd "$result"; sha256sum -c SHA256SUMS; sha256sum -c acquisition-lock.sha256)
+          cp -- "$result/"{archive-report.txt,repository-report.txt,application-report.txt,SHA256SUMS,acquisition-lock.sha256,cache-before.json,cache-after.json} "$work/reports/"
+          git rev-parse HEAD > "$work/reports/source-revision.txt"
+          revision=$(git rev-parse HEAD)
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')
+          archive="$result/GameUnfold-Arch-Offline-Base-development-${revision:0:12}.tar.zst"
+          archive_pin=$(sha256sum "$archive" | cut -d' ' -f1)
+          python3 packaging/arch/local/verify-transfer.py "$archive" "$work/staged" --archive-sha256 "$archive_pin" --lock "$lock" --lock-sha256 "$pin" --revision "$revision" --version "$version" | tee "$work/reports/transfer-report.txt"
+          (cd "$work/staged"; sha256sum -c SHA256SUMS >/dev/null)
+          test -f "$work/staged/install.sh"
+          test ! -x "$work/staged/install.sh"
+          echo "PASS: local assembly and wrong lock digest refusal"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-Arch-local-assembly-reports
+          path: ${{ env.GU_LOCAL_ASSEMBLY }}/reports/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_LOCAL_ASSEMBLY:-}" in
+            "$RUNNER_TEMP"/gu-local-assembly.*) rm -rf -- "$GU_LOCAL_ASSEMBLY" ;;
+          esac

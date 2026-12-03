@@ -1,0 +1,55 @@
+name: GU-040 Qt notice evidence kit
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/qt-notice-kit.yml'
+      - 'packaging/release-evidence/qt-notice-kit.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  assemble:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Assemble original notice evidence and verify checksums
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-qt-notice-kit.XXXXXXXX")
+          echo "GU_QT_NOTICE_KIT=$work" >> "$GITHUB_ENV"
+          fetch_report() {
+            local id=$1 digest=$2 target=$3
+            mkdir "$work/$target"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$work/$target.zip"
+            printf '%s  %s\n' "$digest" "$work/$target.zip" | sha256sum -c
+            bsdtar -xf "$work/$target.zip" -C "$work/$target" --no-same-owner
+            (cd "$work/$target"; sha256sum -c SHA256SUMS)
+          }
+          fetch_report 15363854657 d495ce1a4af6a98e785a44b3ed5ac5bce969346a031741d62eb0f6764780aac1 base
+          fetch_report 15365544504 ea52aab3de45f31c8294f8b1e7e4b544409e92f3369997d2b95c9af9f4b97763 modules
+          fetch_report 15368310136 381dc87fa604ee41e90cc5e29149c6c0b0344a2dab06f880ddd7ba6058326ba8 attribution
+          fetch_report 15367680380 29b74409391bfd5e967937afc568eb87201a3e7a3883c79d09437daa7fac5177 obligations
+          unset GH_TOKEN
+          python packaging/release-evidence/qt-notice-kit.py "$work" "$work/reports"
+          (cd "$work/reports"; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS; sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-Qt-private-notice-kit
+          path: ${{ env.GU_QT_NOTICE_KIT }}/reports/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_QT_NOTICE_KIT:-}" in
+            "$RUNNER_TEMP"/gu-qt-notice-kit.*) rm -rf -- "$GU_QT_NOTICE_KIT" ;;
+          esac

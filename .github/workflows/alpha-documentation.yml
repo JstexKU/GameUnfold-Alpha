@@ -1,0 +1,187 @@
+name: GU-044 Alpha publication documentation
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage, codex/alpha-readiness-audit]
+    paths:
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/workflows/alpha-documentation.yml'
+      - 'SECURITY.md'
+      - 'docs/ALPHA_*.md'
+      - 'docs/tasks/GU-044.md'
+      - 'docs/release-evidence/alpha-replacement-candidate.json'
+      - 'docs/release-evidence/alpha-codex-candidate.json'
+      - 'docs/release-evidence/alpha-final-candidate.json'
+      - 'docs/release-evidence/alpha-security-dispositions.json'
+      - 'docs/release-evidence/alpha-arch-source-review.json'
+      - 'docs/release-evidence/alpha-staging-draft/**'
+      - 'docs/release-evidence/alpha-source-remediation.json'
+      - 'docs/release-evidence/appimage-runtime-20251108/**'
+permissions:
+  contents: read
+jobs:
+  docs:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Validate release draft identity and reporting documentation
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          import tomllib
+          from pathlib import Path
+          pin = json.loads(Path("docs/release-evidence/alpha-replacement-candidate.json").read_text())
+          historical = json.loads(Path("docs/release-evidence/alpha-candidate.json").read_text())
+          assert pin["supersedes"] == historical["revision"]
+          assert pin["exact_review"]["run"] == 46840667694
+          candidate = json.loads(Path("docs/release-evidence/alpha-codex-candidate.json").read_text())
+          assert candidate["previous_revision"] == pin["revision"]
+          assert candidate["publication"] == "BLOCKED"
+          version = tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"]
+          assert version == pin["version"] == candidate["version"]
+          assert candidate["tag"] == pin["tag"]
+          assert pin["publication"] == "BLOCKED"
+          notes = Path("docs/ALPHA_RELEASE_NOTES.md").read_text()
+          assert pin["tag"] in notes and pin["revision"] in notes
+          assert candidate["revision"] in notes and candidate["package_sha256"] in notes
+          acceptance = Path("docs/ALPHA_OWNER_ACCEPTANCE.md").read_text()
+          assert candidate["revision"] in acceptance and candidate["package_sha256"] in acceptance
+          assert "UNRELEASED / NOT APPROVED FOR PUBLICATION" in notes
+          assert "PENDING" in acceptance
+          for name in ("bug_report.yml", "alpha_feedback.yml"):
+              text = (Path(".github/ISSUE_TEMPLATE") / name).read_text()
+              assert "body:" in text and "required: true" in text
+              assert "id: version" in text and "id: system" in text
+          assert "private vulnerability reporting" in Path("SECURITY.md").read_text()
+          signing = Path("docs/ALPHA_LOCAL_SIGNING.md").read_text()
+          assert pin["revision"] in signing and pin["version"] in signing
+          assert str(pin["artifacts"]["arch"]["id"]) in signing
+          assert candidate["revision"] in signing and str(candidate["artifact_id"]) in signing
+          assert "Never upload secret keys" in signing and "BLOCKED" in signing
+          final = json.loads(Path("docs/release-evidence/alpha-final-candidate.json").read_text())
+          assert final["previous_revision"] == candidate["revision"]
+          assert final["version"] == version and final["tag"] == candidate["tag"]
+          assert final["publication"] == "BLOCKED"
+          assert final["revision"] in notes and final["package_sha256"] in notes
+          assert final["revision"] in acceptance and final["package_sha256"] in acceptance
+          assert final["revision"] in signing and str(final["artifact_id"]) in signing
+          final_report = Path("docs/ALPHA_FINAL_RC.md").read_text()
+          for field in ("revision", "package_sha256", "source_sha256", "pkgbuild_sha256"):
+              assert final[field] in final_report
+          fixes = json.loads(Path("docs/release-evidence/alpha-upstream-fixes.json").read_text())
+          assert fixes["revision"] == historical["revision"] and fixes["publication"] == "BLOCKED"
+          assert len(fixes["rows"]) == len({(r["package"], r["cve"]) for r in fixes["rows"]}) == 50
+          from collections import Counter
+          assert Counter(r["status"] for r in fixes["rows"]) == {
+              "UPSTREAM_FIX_DOCUMENTED_DISTRO_CONFIRMATION_OPEN": 25,
+              "OTHER_DISTRO_FIX_EVIDENCE_CACHYOS_OPEN": 22,
+              "OPEN_CONFLICT_OR_APPLICABILITY": 3,
+          }
+          decisions = json.loads(Path("docs/release-evidence/alpha-security-dispositions.json").read_text())
+          assert decisions["revision"] == candidate["revision"]
+          assert decisions["package_sha256"] == candidate["package_sha256"]
+          assert decisions["publication"] == "BLOCKED"
+          assert decisions["historical_scope_revision"] == fixes["revision"]
+          assert len(decisions["rows"]) == len(fixes["rows"]) == 50
+          assert [{k: v for k, v in row.items() if k != "disposition"} for row in decisions["rows"]] == fixes["rows"]
+          assert all(row["disposition"] for row in decisions["rows"])
+          assert decisions["umu"]["managed"] == "PAUSED"
+          source = json.loads(Path("docs/release-evidence/alpha-arch-source-review.json").read_text())
+          for field in ("revision", "package_sha256", "source_sha256", "pkgbuild_sha256", "artifact_id", "run"):
+              assert source[field] == candidate[field]
+          assert source["publication"] == "BLOCKED"
+          counts = source["file_counts"]
+          assert counts["package"] == counts["exact_source"] + counts["generated_bytecode"] + counts["generated_metadata_or_entrypoint"] == 366
+          assert counts["elf_magic"] == counts["pe_magic"] == 0
+          assert {c["scope"] for c in source["components"]} == {"bundled", "source-only", "external-required", "external-optional", "external-acquisition", "build-only"}
+          assert source["limits"]
+          import hashlib
+          staging = Path("docs/release-evidence/alpha-staging-draft")
+          delivery = json.loads((staging / "source-delivery.json").read_text())
+          inventory = json.loads((staging / "component-inventory.json").read_text())
+          materials = json.loads((staging / "alpha-source-materials-review.json").read_text())
+          assert delivery["revision"] == inventory["revision"] == materials["revision"] == candidate["revision"]
+          assert inventory["binary_sha256"] == materials["package_sha256"] == candidate["package_sha256"]
+          assert materials["source_sha256"] == candidate["source_sha256"]
+          assert materials["publication"] == "BLOCKED"
+          assert delivery["format"] == inventory["format"] == "arch"
+          assert len(delivery["components"]) == len(inventory["components"]) == 23
+          assert all(row["review_status"] == "OPEN" for row in delivery["components"])
+          keys = ("id", "version", "scope", "source_identity")
+          assert [{k: row[k] for k in keys} for row in delivery["components"]] == inventory["components"]
+          listed = {row["name"]: row for row in delivery["files"]}
+          assert len(listed) == len(delivery["files"]) == 11
+          assert listed[delivery["binary"]]["sha256"] == candidate["package_sha256"]
+          assert listed["gameunfold-0.1.0a1.tar.gz"]["sha256"] == candidate["source_sha256"]
+          assert listed["PKGBUILD"]["sha256"] == candidate["pkgbuild_sha256"]
+          for name in ("component-inventory.json", "alpha-source-materials-review.json"):
+              raw = (staging / name).read_bytes()
+              assert len(raw) == listed[name]["size"]
+              assert hashlib.sha256(raw).hexdigest() == listed[name]["sha256"]
+          assert len(materials["source_only"]) == 16
+          assert sum(row["status"] == "OPEN_RECIPE_LICENSE" for row in materials["source_only"]) == 4
+          remediation = json.loads(Path("docs/release-evidence/alpha-source-remediation.json").read_text())
+          assert remediation["publication"] == "BLOCKED"
+          assert remediation["historical_candidate_revision"] == candidate["revision"]
+          assert remediation["historical_package_sha256"] == candidate["package_sha256"]
+          assert remediation["historical_source_sha256"] == candidate["source_sha256"]
+          assert remediation["next_candidate_required"] is True
+          assert remediation["public_repository_history"] == "BLOCKED_UNCLEARED_HISTORICAL_BLOBS_REMAIN"
+          removed = remediation["removed_source_only"]
+          assert len(removed) == len({row["path"] for row in removed}) == 5
+          assert sum(row["path"].endswith("/APKBUILD") for row in removed) == 4
+          for row in removed:
+              assert row["path"].startswith("docs/release-evidence/appimage-runtime-20251108/")
+              assert not Path(row["path"]).exists()
+              assert len(row["sha256"]) == 64 and len(row["git_blob"]) == 40
+              assert len(row["upstream_revision"]) == 40
+          check = remediation["exact_staging_check"]
+          assert check["files_verified"] == len(delivery["files"])
+          assert check["components"] == len(delivery["components"])
+          assert check["manifest_sha256"] == hashlib.sha256((staging / "source-delivery.json").read_bytes()).hexdigest()
+          assert check["verifier_sha256"] == hashlib.sha256(Path("packaging/release-evidence/verify-source-delivery.py").read_bytes()).hexdigest()
+          assert check["status"] == "EXPECTED_REJECTION_OPEN_REVIEW" and check["exit_code"] == 1
+          print("PASS: alpha draft, candidate identity, local signing, reporting and scoped upstream evidence; publication BLOCKED")
+          PY
+  security-refresh:
+    if: github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: read
+      actions: read
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Refresh scoped evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONPATH: scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-alpha-security.XXXXXXXX")
+          echo "GU_ALPHA_SECURITY=$work" >> "$GITHUB_ENV"
+          /usr/bin/python packaging/release-evidence/alpha-replacement-security.py "$work"
+          (cd "$work/reports"; sha256sum -- *.json > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: GameUnfold-Alpha-replacement-security
+          path: ${{ env.GU_ALPHA_SECURITY }}/reports/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_ALPHA_SECURITY:-}" in
+            "$RUNNER_TEMP"/gu-alpha-security.*) rm -rf -- "$GU_ALPHA_SECURITY" ;;
+          esac

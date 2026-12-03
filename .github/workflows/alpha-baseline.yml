@@ -1,0 +1,29 @@
+name: GU-044 Alpha baseline acceptance
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/alpha-baseline.yml'
+      - 'docs/release-evidence/alpha-baseline.json'
+      - 'scripts/verify_alpha_baseline.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  baseline:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify frozen baseline and exact private package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-alpha-baseline.XXXXXXXX")
+          trap 'rm -rf -- "$work"' EXIT
+          python scripts/verify_alpha_baseline.py "$work"

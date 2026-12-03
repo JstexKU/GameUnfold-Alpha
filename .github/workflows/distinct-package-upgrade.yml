@@ -1,0 +1,129 @@
+name: GU-039 distinct package upgrade
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - 'packaging/acceptance/package-upgrade*'
+      - '.github/workflows/distinct-package-upgrade.yml'
+permissions:
+  contents: read
+concurrency:
+  group: distinct-package-upgrade-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  upgrade:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [deb, rpm]
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build two distinct source revisions and upgrade target packages
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          test "$(podman info --format '{{.Host.Security.Rootless}}')" = true
+          work=$(mktemp -d "$RUNNER_TEMP/gameunfold-pkg-upgrade.XXXXXXXX")
+          echo "GU_UPGRADE_WORK=$work" >> "$GITHUB_ENV"
+          chmod 755 "$work"
+          old=65e837e51503f5e5ec68771ef04d3400c7398ed1
+          new=$(git rev-parse HEAD)
+          git merge-base --is-ancestor "$old" "$new"
+          for phase in old new; do
+            if [[ "$phase" = old ]]; then rev=$old; else rev=$new; fi
+            mkdir -p "$work/$phase" "$work/$phase-build" "$work/$phase-ci"
+            git archive "$rev" > "$work/$phase.tar"
+            git show "$rev:packaging/$TARGET/build.sh" > "$work/$phase-build.sh"
+            printf '%s\n' "$rev" > "$work/$phase/revision.txt"
+          done
+          git show "$new:src/gameunfold/runners/runtime.py" | sha256sum | cut -d ' ' -f1 > "$work/new/runtime.sha256"
+          cp packaging/acceptance/package-upgrade.py packaging/acceptance/package-upgrade.sh "$work/"
+          chmod 644 "$work/"*.tar "$work/"*.sh "$work/"*.py
+          if [[ "$TARGET" = deb ]]; then
+            image=dockerhub.timeweb.cloud/library/ubuntu:24.04
+            cache="$HOME/.cache/gameunfold-ci/ubuntu-24.04"
+            sub=apt
+            pkgcache=/var/cache/apt/archives
+          else
+            image=dockerhub.timeweb.cloud/library/fedora:44
+            cache="$HOME/.cache/gameunfold-ci/fedora-44"
+            sub=dnf
+            pkgcache=/var/cache/libdnf5
+          fi
+          podman image exists "$image"
+          (umask 077; mkdir -p "$cache/$sub" "$cache/pip")
+          exec 9>"$cache/lock"
+          flock 9
+          podman unshare chown 65534:65534 "$cache/pip"
+          podman unshare chmod 700 "$cache/pip"
+          podman run --rm --pull=never --security-opt=no-new-privileges \
+            -v "$cache/$sub:$pkgcache:rw" -v "$cache/pip:/pip-cache:rw" -v "$work:/work:rw" \
+            "$image" bash -ec '
+              if [[ "$1" = deb ]]; then
+                export DEBIAN_FRONTEND=noninteractive
+                rm -f /etc/apt/apt.conf.d/docker-clean
+                apt-get update
+                apt-get install -y --no-install-recommends python3 python3-venv ca-certificates util-linux
+              else
+                dnf --setopt=keepcache=True install -y rpm-build python3 python3-pip ca-certificates util-linux tar
+              fi
+              for phase in old new; do
+                chmod 777 "/work/$phase-build" "/work/$phase-ci"
+                revision=$(cat "/work/$phase/revision.txt")
+                runuser -u nobody -- env HOME=/tmp PIP_CACHE_DIR=/pip-cache bash \
+                  "/work/$phase-build.sh" "/work/$phase-build" "/work/$phase.tar" "$revision" "/work/$phase-ci"
+              done
+              if [[ "$1" = deb ]]; then
+                cp /work/old-build/*.deb /work/old/
+                # Only the package release changes here; the new payload was
+                # independently built from the actual new source revision.
+                dpkg-deb -R /work/new-build/*.deb /tmp/gu-upgrade-deb
+                sed -i "/^Version: /s/$/+ci1/" /tmp/gu-upgrade-deb/DEBIAN/control
+                dpkg-deb --root-owner-group --build /tmp/gu-upgrade-deb /work/new/gameunfold-upgrade.deb
+              else
+                cp /work/old-build/*.rpm /work/old/
+                cp /work/new-ci/*.ci1.x86_64.rpm /work/new/
+              fi
+              for phase in old new; do
+                (cd "/work/$phase"; sha256sum *.deb 2>/dev/null > SHA256SUMS || sha256sum *.rpm > SHA256SUMS)
+              done
+            ' bash "$TARGET" 2>&1 | tee "$work/build.txt"
+          podman run --rm --pull=never --security-opt=no-new-privileges \
+            -v "$cache/$sub:$pkgcache:rw" -v "$work:/work:ro" \
+            "$image" bash /work/package-upgrade.sh 2>&1 | tee "$work/upgrade.txt"
+          grep -Fx 'PASS: distinct package upgrade preserved Steam and environment data' "$work/upgrade.txt"
+      - name: Collect reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-distinct-upgrade-${{ matrix.target }}
+          path: |
+            ${{ env.GU_UPGRADE_WORK }}/build.txt
+            ${{ env.GU_UPGRADE_WORK }}/upgrade.txt
+            ${{ env.GU_UPGRADE_WORK }}/*/SHA256SUMS
+            ${{ env.GU_UPGRADE_WORK }}/*/revision.txt
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Clean disposable fixture
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_UPGRADE_WORK:-}" in
+            "$RUNNER_TEMP"/gameunfold-pkg-upgrade.*)
+              if [ -d "$GU_UPGRADE_WORK" ] && [ ! -L "$GU_UPGRADE_WORK" ] &&
+                 [ "$(dirname -- "$GU_UPGRADE_WORK")" = "$RUNNER_TEMP" ]; then
+                podman unshare rm -rf -- "$GU_UPGRADE_WORK"
+              fi
+              ;;
+          esac

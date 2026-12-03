@@ -1,0 +1,55 @@
+name: GU-040 consolidated native register
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/consolidated-native-register.yml'
+      - 'packaging/release-evidence/consolidated-native-register.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  reconcile:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Reconcile exact historical evidence
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-native-register.XXXXXXXX")
+          echo "GU_NATIVE_REGISTER=$work" >> "$GITHUB_ENV"
+          fetch_report() {
+            local id=$1 digest=$2 target=$3
+            mkdir "$work/$target"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$work/$target.zip"
+            printf '%s  %s\n' "$digest" "$work/$target.zip" | sha256sum -c
+            bsdtar -xf "$work/$target.zip" -C "$work/$target" --no-same-owner
+          }
+          fetch_report 15355730083 57cee0f3aa9678e9094da41d3752063c34e4c70100e1aeed5de00f7b914b52e4 deb
+          fetch_report 15354718804 cb221306b882ee2355b4339d5132be405bd38777f8ea24693b80518fff740066 rpm
+          fetch_report 15358480716 a2c30636362ba67a216e982f9a5671e7db95b956e8a26b0137a8576d0be49526 appimage
+          fetch_report 15362906285 909423eb89c6e84d576b6fb9bf102ba2cf09149e779736b720b4fdb21bfb70ac flatpak
+          fetch_report 15362627385 fcce2ee4c6f3a733c32d06af51b330e612beaaaa858e4fe5eff8ac388f1dfa08 arch-offline
+          unset GH_TOKEN
+          python packaging/release-evidence/consolidated-native-register.py "$work" "$work/reports"
+          (cd "$work/reports"; sha256sum native-register.json > SHA256SUMS; sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-consolidated-native-register
+          path: ${{ env.GU_NATIVE_REGISTER }}/reports/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_NATIVE_REGISTER:-}" in
+            "$RUNNER_TEMP"/gu-native-register.*) rm -rf -- "$GU_NATIVE_REGISTER" ;;
+          esac

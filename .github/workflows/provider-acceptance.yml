@@ -1,0 +1,70 @@
+name: GU-039 live Proton providers
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - 'packaging/acceptance/providers.py'
+      - '.github/workflows/provider-acceptance.yml'
+permissions:
+  contents: read
+concurrency:
+  group: provider-acceptance-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  provider:
+    strategy:
+      fail-fast: false
+      matrix:
+        provider: [cachyos, umu]
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Prepare isolated native fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          for tool in python3 bwrap x86_64-w64-mingw32-gcc xvfb-run xauth; do command -v "$tool"; done
+          work=$(mktemp -d "$RUNNER_TEMP/gameunfold-provider.XXXXXXXX")
+          echo "GU_PROVIDER_WORK=$work" >> "$GITHUB_ENV"
+          python3 -m venv "$work/venv"
+          bash scripts/ci-python-dependencies.sh "$work/venv/bin/python"
+          mkdir -m 700 "$work/state" "$work/game"
+          x86_64-w64-mingw32-gcc -std=c11 -Os -Wall -Wextra -Werror -static \
+            -o "$work/game/Demo.exe" tests/managed-umu-game.c
+          "$work/venv/bin/ruff" check packaging/acceptance/providers.py
+      - name: Live catalog, cancel, verify, install, execute and remove
+        shell: bash
+        env:
+          GU_PROVIDER: ${{ matrix.provider }}
+        run: |
+          set -euo pipefail
+          work="$GU_PROVIDER_WORK"
+          xvfb-run -a env QT_QPA_PLATFORM=xcb "$work/venv/bin/python" \
+            packaging/acceptance/providers.py "$GU_PROVIDER" "$work/state" "$work/game/Demo.exe" \
+            2>&1 | tee "$work/provider-report.txt"
+      - name: Collect provider evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-live-provider-${{ matrix.provider }}
+          path: |
+            ${{ env.GU_PROVIDER_WORK }}/provider-report.txt
+            ${{ env.GU_PROVIDER_WORK }}/state/*.log
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Clean job-owned directory
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_PROVIDER_WORK:-}" in
+            "$RUNNER_TEMP"/gameunfold-provider.*)
+              if [ -d "$GU_PROVIDER_WORK" ] && [ ! -L "$GU_PROVIDER_WORK" ] && [ "$(dirname -- "$GU_PROVIDER_WORK")" = "$RUNNER_TEMP" ]; then
+                rm -rf -- "$GU_PROVIDER_WORK"
+              fi
+              ;;
+          esac

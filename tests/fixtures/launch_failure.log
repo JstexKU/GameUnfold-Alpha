@@ -1,0 +1,4 @@
+Synthetic diagnostic fixture; no game was executed.
+0024:err:module:import_dll Library VCRUNTIME140.dll (needed by demo.exe) not found
+err: VK_ERROR_INCOMPATIBLE_DRIVER
+UMU exit code: 1

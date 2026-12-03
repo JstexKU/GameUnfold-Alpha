@@ -1,0 +1,136 @@
+name: GU-039 installed native torrent
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - 'packaging/acceptance/native-torrent*'
+      - '.github/workflows/installed-native-torrent.yml'
+permissions:
+  contents: read
+concurrency:
+  group: installed-native-torrent-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        # A DEB-only corrective push can retain independently accepted RPM
+        # evidence. Ordinary pushes and manual dispatch still test both.
+        target: ${{ fromJSON(github.event_name == 'push' && contains(github.event.head_commit.message, '[native-deb-only]') && '["deb"]' || '["deb","rpm"]') }}
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Build exact committed package
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          test "$(podman info --format '{{.Host.Security.Rootless}}')" = true
+          work=$(mktemp -d "$RUNNER_TEMP/gameunfold-native-pkg.XXXXXXXX")
+          echo "GU_NATIVE_WORK=$work" >> "$GITHUB_ENV"
+          mkdir "$work/artifacts" "$work/upgrade" "$work/probes"
+          revision=$(git rev-parse HEAD)
+          git archive "$revision" > "$work/source.tar"
+          git show "$revision:packaging/$TARGET/build.sh" > "$work/build.sh"
+          cp packaging/acceptance/native-torrent.py tests/test_torrent_downloads.py "$work/probes/"
+          cp packaging/acceptance/native-torrent-install.sh "$work/install.sh"
+          chmod 755 "$work" "$work/probes"
+          chmod 644 "$work/source.tar" "$work/build.sh" "$work/install.sh" "$work/probes/"*.py
+          if [[ "$TARGET" == deb ]]; then
+            image=dockerhub.timeweb.cloud/library/ubuntu:24.04
+            cache="$HOME/.cache/gameunfold-ci/ubuntu-24.04"
+            pkgcache=/var/cache/apt/archives
+            sub=apt
+          else
+            image=dockerhub.timeweb.cloud/library/fedora:44
+            cache="$HOME/.cache/gameunfold-ci/fedora-44"
+            pkgcache=/var/cache/libdnf5
+            sub=dnf
+          fi
+          echo "GU_NATIVE_IMAGE=$image" >> "$GITHUB_ENV"
+          echo "GU_NATIVE_CACHE=$cache" >> "$GITHUB_ENV"
+          echo "GU_NATIVE_SUB=$sub" >> "$GITHUB_ENV"
+          echo "GU_NATIVE_PKGCACHE=$pkgcache" >> "$GITHUB_ENV"
+          podman image exists "$image"
+          (umask 077; mkdir -p "$cache/$sub" "$cache/pip")
+          exec 9>"$cache/lock"
+          flock 9
+          podman unshare chown 65534:65534 "$cache/pip"
+          podman unshare chmod 700 "$cache/pip"
+          podman run --rm --pull=never --security-opt=no-new-privileges \
+            -v "$cache/$sub:$pkgcache:rw" -v "$cache/pip:/pip-cache:rw" -v "$work:/work:rw" \
+            "$image" bash -ec '
+              if [[ "$1" == deb ]]; then
+                export DEBIAN_FRONTEND=noninteractive
+                rm -f /etc/apt/apt.conf.d/docker-clean
+                apt-get update
+                apt-get install -y --no-install-recommends python3 python3-venv ca-certificates util-linux
+              else
+                dnf --setopt=keepcache=True install -y rpm-build python3 python3-pip ca-certificates util-linux tar
+              fi
+              chmod 777 /work/artifacts /work/upgrade
+              runuser -u nobody -- env HOME=/tmp PIP_CACHE_DIR=/pip-cache bash /work/build.sh /work/artifacts /work/source.tar "$2" /work/upgrade
+            ' bash "$TARGET" "$revision"
+          printf '%s\n' "$revision" > "$work/artifacts/checkout-revision.txt"
+          if [[ "$TARGET" == deb ]]; then
+            (cd "$work/artifacts"; sha256sum *.deb > SHA256SUMS)
+          else
+            (cd "$work/artifacts"; sha256sum *.rpm > SHA256SUMS)
+          fi
+      - name: Install target package and native binding, then test without internet
+        shell: bash
+        run: |
+          set -euo pipefail
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          work="$GU_NATIVE_WORK"
+          cache="$GU_NATIVE_CACHE"
+          # Unique names, only remove the container and image created by this step.
+          name="gu-native-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${{ matrix.target }}"
+          prepared="localhost/$name:ci"
+          trap 'podman rm -f "$name" >/dev/null 2>&1 || true; podman image rm "$prepared" >/dev/null 2>&1 || true' EXIT
+          exec 9>"$cache/lock"
+          flock 9
+          podman run --name "$name" --pull=never --security-opt=no-new-privileges \
+            -v "$cache/$GU_NATIVE_SUB:$GU_NATIVE_PKGCACHE:rw" \
+            -v "$work/artifacts:/artifacts:ro" -v "$work/install.sh:/install.sh:ro" \
+            "$GU_NATIVE_IMAGE" bash /install.sh 2>&1 | tee "$work/install-report.txt"
+          podman commit "$name" "$prepared"
+          flock -u 9
+          podman run --rm --pull=never --network=none --security-opt=no-new-privileges \
+            --cap-drop=all --user gu-test -e HOME=/home/gu-test -e QT_QPA_PLATFORM=offscreen \
+            -v "$work/probes:/probes:ro" "$prepared" \
+            /usr/bin/python3 -I -B /probes/native-torrent.py 2>&1 | tee "$work/native-report.txt"
+          grep -Fx 'PASS: installed distro-native libtorrent, 8 real native scenarios' "$work/native-report.txt"
+      - name: Collect target reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-installed-native-${{ matrix.target }}
+          path: |
+            ${{ env.GU_NATIVE_WORK }}/install-report.txt
+            ${{ env.GU_NATIVE_WORK }}/native-report.txt
+            ${{ env.GU_NATIVE_WORK }}/artifacts/checkout-revision.txt
+            ${{ env.GU_NATIVE_WORK }}/artifacts/SHA256SUMS
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Clean job-owned directory
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_NATIVE_WORK:-}" in
+            "$RUNNER_TEMP"/gameunfold-native-pkg.*)
+              if [ -d "$GU_NATIVE_WORK" ] && [ ! -L "$GU_NATIVE_WORK" ] && [ "$(dirname -- "$GU_NATIVE_WORK")" = "$RUNNER_TEMP" ]; then
+                rm -rf -- "$GU_NATIVE_WORK"
+              fi
+              ;;
+          esac

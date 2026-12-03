@@ -1,0 +1,119 @@
+name: GU-039 real MangoHud Vulkan
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - 'packaging/acceptance/real-mangohud.py'
+      - 'packaging/acceptance/run-mangohud-probe.py'
+      - '.github/workflows/real-mangohud.yml'
+permissions:
+  contents: read
+concurrency:
+  group: real-mangohud-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  overlay:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Prepare software Vulkan and test actual MangoHud overlay
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          test "$(podman info --format '{{.Host.Security.Rootless}}')" = true
+          work=$(mktemp -d "$RUNNER_TEMP/gameunfold-mangohud.XXXXXXXX")
+          echo "GU_MANGOHUD_WORK=$work" >> "$GITHUB_ENV"
+          mkdir "$work/source"
+          chmod 755 "$work" "$work/source"
+          git archive HEAD src packaging/acceptance/real-mangohud.py packaging/acceptance/run-mangohud-probe.py | tar -xf - -C "$work/source"
+          name="gu-mangohud-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          prepared="localhost/$name:ci"
+          trap 'podman rm -f "$name-probe" "$name" >/dev/null 2>&1 || true; podman image rm "$prepared" >/dev/null 2>&1 || true' EXIT
+          image=dockerhub.timeweb.cloud/library/ubuntu:24.04
+          cache="$HOME/.cache/gameunfold-ci/ubuntu-24.04"
+          podman image exists "$image"
+          (umask 077; mkdir -p "$cache/apt")
+          exec 9>"$cache/lock"
+          flock 9
+          podman run --name "$name" --pull=never --security-opt=no-new-privileges \
+            -v "$cache/apt:/var/cache/apt/archives:rw" -v "$work/source:/source:ro" "$image" bash -ec '
+              export DEBIAN_FRONTEND=noninteractive
+              rm -f /etc/apt/apt.conf.d/docker-clean
+              apt-get update
+              apt-get install -y --no-install-recommends python3 mangohud vulkan-tools mesa-vulkan-drivers xvfb xauth x11-utils
+              useradd -m -s /bin/sh gu-test
+              install -d -m 1777 /tmp/.X11-unix
+              install -d -m 700 -o gu-test -g gu-test /home/gu-test/runtime
+              export PATH="/usr/games:$PATH"
+              for tool in mangohud vkcube Xvfb xdpyinfo xauth timeout; do
+                command -v "$tool" || exit 1
+              done
+              dpkg-query -W mangohud vulkan-tools mesa-vulkan-drivers
+            ' 2>&1 | tee "$work/setup.txt"
+          podman commit "$name" "$prepared"
+          flock -u 9
+          # No physical graphics devices, network or host D-Bus.
+          echo "Starting isolated X11/Vulkan probe"
+          podman run --name "$name-probe" --rm --timeout=420 --pull=never --network=none --cap-drop=all \
+            --security-opt=no-new-privileges --user gu-test \
+            -e PATH=/usr/games:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+            -e HOME=/home/gu-test -e XDG_CONFIG_HOME=/home/gu-test/.config \
+            -e XDG_DATA_HOME=/home/gu-test/.local/share -e XDG_CACHE_HOME=/home/gu-test/.cache \
+            -e XDG_STATE_HOME=/home/gu-test/.local/state -e XDG_RUNTIME_DIR=/home/gu-test/runtime \
+            -v "$work/source:/source:ro" "$prepared" \
+            /bin/bash -ec '
+              echo "Container entered: uid=$(id -u)"
+              export DISPLAY=:99 XAUTHORITY="$HOME/.Xauthority"
+              touch "$XAUTHORITY"
+              chmod 600 "$XAUTHORITY"
+              cookie=$(/usr/bin/python3 -c "import secrets; print(secrets.token_hex(16))")
+              xauth -f "$XAUTHORITY" add "$DISPLAY" . "$cookie"
+              Xvfb "$DISPLAY" -screen 0 640x480x24 -nolisten tcp -auth "$XAUTHORITY" > "$HOME/xvfb.log" 2>&1 &
+              server=$!
+              cleanup() {
+                kill "$server" 2>/dev/null || true
+                cat "$HOME/xvfb.log"
+              }
+              trap cleanup EXIT
+              ready=0
+              for attempt in $(seq 1 20); do
+                kill -0 "$server" 2>/dev/null || exit 1
+                if timeout -k 1s 2s xdpyinfo >/dev/null 2>&1; then ready=1; break; fi
+                sleep 0.2
+              done
+              test "$ready" = 1
+              echo "Xvfb ready; probing software Vulkan"
+              timeout -k 5s 30s vulkaninfo --summary
+              echo "Starting supervised MangoHud scenarios"
+              timeout -k 5s 300s /usr/bin/python3 -I -B -u /source/packaging/acceptance/run-mangohud-probe.py
+            ' 2>&1 | tee "$work/report.txt"
+          grep -Fx 'PASS: actual MangoHud Vulkan layer, FPS cap and local CSV recording' "$work/report.txt"
+      - name: Collect evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-real-mangohud
+          path: |
+            ${{ env.GU_MANGOHUD_WORK }}/setup.txt
+            ${{ env.GU_MANGOHUD_WORK }}/report.txt
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Clean job fixture
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_MANGOHUD_WORK:-}" in
+            "$RUNNER_TEMP"/gameunfold-mangohud.*)
+              if [ -d "$GU_MANGOHUD_WORK" ] && [ ! -L "$GU_MANGOHUD_WORK" ] &&
+                 [ "$(dirname -- "$GU_MANGOHUD_WORK")" = "$RUNNER_TEMP" ]; then
+                rm -rf -- "$GU_MANGOHUD_WORK"
+              fi
+              ;;
+          esac

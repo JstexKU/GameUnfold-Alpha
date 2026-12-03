@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+# Save presence as well as value; overwrite any caller-provided private markers.
+export GU_BOOT_HAS_LD_LIBRARY_PATH="${LD_LIBRARY_PATH+x}"
+export GU_BOOT_VALUE_LD_LIBRARY_PATH="${LD_LIBRARY_PATH-}"
+export GU_BOOT_HAS_PYTHONHOME="${PYTHONHOME+x}"
+export GU_BOOT_VALUE_PYTHONHOME="${PYTHONHOME-}"
+export GU_BOOT_HAS_PYTHONPATH="${PYTHONPATH+x}"
+export GU_BOOT_VALUE_PYTHONPATH="${PYTHONPATH-}"
+export GU_BOOT_HAS_PYTHONNOUSERSITE="${PYTHONNOUSERSITE+x}"
+export GU_BOOT_VALUE_PYTHONNOUSERSITE="${PYTHONNOUSERSITE-}"
+export GU_BOOT_HAS_QT_PLUGIN_PATH="${QT_PLUGIN_PATH+x}"
+export GU_BOOT_VALUE_QT_PLUGIN_PATH="${QT_PLUGIN_PATH-}"
+export PYTHONHOME="$root/usr"
+export PYTHONNOUSERSITE=1
+export PYTHONPATH="$root/usr/lib/python3.12/site-packages"
+export LD_LIBRARY_PATH="$root/usr/lib"
+export QT_PLUGIN_PATH="$root/usr/lib/python3.12/site-packages/PySide6/Qt/plugins"
+exec "$root/usr/bin/python3.12" -S -s -P "$root/usr/share/gameunfold/bootstrap.py" "$root" "$@"

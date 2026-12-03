@@ -1,0 +1,137 @@
+name: Portable packaging baseline
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - 'packaging/portable/APPIMAGE-TEST.md'
+      - 'packaging/linux/**'
+      - 'packaging/appimage/**'
+      - 'packaging/qt-audit/prepare-native-project.py'
+      - 'packaging/qt-audit/wheel-scope.py'
+      - 'tests/managed_umu_smoke.py'
+      - 'tests/managed_umu_runtime.py'
+      - 'packaging/flatpak/prepare-proton.sh'
+      - 'packaging/flatpak/launch-fixture.nsi'
+      - '.github/workflows/appimage-probe.yml'
+permissions:
+  contents: read
+concurrency:
+  group: portable-packaging-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  abi-probe:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Probe Python, Qt and native bindings in Ubuntu baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          test "$(podman info --format '{{.Host.Security.Rootless}}')" = true
+          work=$(mktemp -d "$RUNNER_TEMP/gameunfold-portable.XXXXXXXX")
+          echo "GU_PORTABLE_WORK=$work" >> "$GITHUB_ENV"
+          mkdir "$work/reports"
+          git archive HEAD > "$work/source.tar"
+          git rev-parse HEAD > "$work/reports/source-revision.txt"
+          image=dockerhub.timeweb.cloud/library/ubuntu:24.04
+          podman image exists "$image" || podman pull "$image"
+          podman image inspect --format '{{.Id}} {{.Digest}}' "$image" > "$work/reports/image.txt"
+          cache="$HOME/.cache/gameunfold-ci/ubuntu-24.04"
+          mkdir -p "$cache/apt" "$cache/portable-pip" "$cache/portable-wheels" "$cache/appimage-tools"
+          exec 9>"$cache/lock"
+          flock 9
+          fixture="gu-portable-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          fixture_image="localhost/$fixture:ci"
+          trap 'podman rm -f "$fixture" >/dev/null 2>&1 || true; podman image rm "$fixture_image" >/dev/null 2>&1 || true' EXIT
+          podman run --name "$fixture" --pull=never --security-opt=no-new-privileges -e PIP_CACHE_DIR=/pip-cache -v "$cache/apt:/var/cache/apt/archives:rw" -v "$cache/portable-pip:/pip-cache:rw" -v "$cache/portable-wheels:/wheel-cache:rw" -v "$cache/appimage-tools:/appimage-tools:rw" -v "$work:/work:rw" -v "$PWD/packaging/appimage:/portable:ro" "$image" bash -ec 'bash /portable/probe.sh; bash /portable/build-appdir.sh; apt-get install -y --no-install-recommends curl ca-certificates file squashfs-tools desktop-file-utils; bash /portable/prepare-tools.sh'
+          podman commit "$fixture" "$fixture_image"
+          podman rm "$fixture"
+          podman run --rm --pull=never --network=none --security-opt=no-new-privileges -v "$cache/appimage-tools:/appimage-tools:ro" -v "$work:/work:rw" -v "$PWD/packaging/appimage:/portable:ro" "$fixture_image" bash /portable/build-image.sh
+      - name: Test identical AppImage in independent target containers
+        shell: bash
+        run: |
+          set -euo pipefail
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          work="$GU_PORTABLE_WORK"
+          (cd "$work/image"; sha256sum -c SHA256SUMS)
+          failed=0
+          fixture=""
+          fixture_image=""
+          cleanup_target() {
+            if [[ -n "$fixture" ]]; then podman rm -f "$fixture" >/dev/null 2>&1 || true; fi
+            if [[ -n "$fixture_image" ]]; then podman image rm "$fixture_image" >/dev/null 2>&1 || true; fi
+          }
+          trap cleanup_target EXIT
+          for target in ubuntu fedora arch; do
+            case "$target" in
+              ubuntu) image=dockerhub.timeweb.cloud/library/ubuntu:24.04 ;;
+              fedora) image=dockerhub.timeweb.cloud/library/fedora:44 ;;
+              arch) image=dockerhub.timeweb.cloud/library/archlinux:base ;;
+            esac
+            echo "::group::Independent target $target"
+            if ! podman image exists "$image"; then
+              podman pull "$image" || { failed=1; echo "::endgroup::"; continue; }
+            fi
+            podman image inspect --format '{{.Id}} {{.Digest}}' "$image" > "$work/reports/target-$target-image.txt"
+            fixture="gu-portable-target-$target-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            fixture_image="localhost/$fixture:ci"
+            if podman run --name "$fixture" --pull=never --security-opt=no-new-privileges -v "$PWD/packaging/appimage/prepare-target.sh:/prepare-target.sh:ro" "$image" bash /prepare-target.sh "$target" 2>&1 | tee "$work/reports/target-$target-prepare.txt" && podman commit "$fixture" "$fixture_image"; then
+              podman rm "$fixture"
+              podman image inspect --format '{{.Id}}' "$fixture_image" > "$work/reports/target-$target-fixture.txt"
+              if ! podman run --rm --pull=never --network=none --user 65534:65534 --security-opt=no-new-privileges -v "$work/image:/payload:ro" -v "$PWD/packaging/appimage/test-target.sh:/test-target.sh:ro" "$fixture_image" bash /test-target.sh "$target" 2>&1 | tee "$work/reports/target-$target-smoke.txt"; then
+                failed=1
+              fi
+            else
+              failed=1
+            fi
+            cleanup_target
+            fixture=""
+            fixture_image=""
+            echo "::endgroup::"
+          done
+          (cd "$work/image"; sha256sum -c SHA256SUMS)
+          exit "$failed"
+      - name: Verify real managed UMU from the built AppImage on native runner
+        shell: bash
+        timeout-minutes: 35
+        run: |
+          set -euo pipefail
+          work="$GU_PORTABLE_WORK"
+          bash packaging/appimage/test-managed-umu.sh "$work" 2>&1 | tee "$work/reports/appimage-managed-umu.txt"
+          grep -Fx 'PASS: AppImage real managed UMU GUI and Windows execution.' "$work/reports/appimage-managed-umu.txt"
+      - name: Prepare tested development AppImage
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$GU_PORTABLE_WORK"
+          cp "$work/reports/source-revision.txt" "$work/image/"
+          cp packaging/portable/APPIMAGE-TEST.md "$work/image/README.md"
+          (cd "$work/image"; sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-AppImage-development
+          path: ${{ env.GU_PORTABLE_WORK }}/image/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: GameUnfold-portable-baseline-report
+          path: ${{ env.GU_PORTABLE_WORK }}/reports/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_PORTABLE_WORK:-}" in
+            "$RUNNER_TEMP"/gameunfold-portable.*) rm -rf -- "$GU_PORTABLE_WORK" ;;
+          esac

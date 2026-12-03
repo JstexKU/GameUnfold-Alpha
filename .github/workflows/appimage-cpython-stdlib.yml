@@ -1,0 +1,137 @@
+name: GU-040 AppImage CPython stdlib review
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/appimage-cpython-stdlib.yml'
+      - 'packaging/release-evidence/appimage-cpython-stdlib.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inventory:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Inspect verified AppImage without executing runtime
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          for tool in gh bsdtar readelf python; do command -v "$tool"; done
+          work=$(mktemp -d "$RUNNER_TEMP/gu-cpython-stdlib.XXXXXXXX")
+          echo "GU_CPYTHON_STDLIB=$work" >> "$GITHUB_ENV"
+          mkdir "$work/input" "$work/reports"
+          cache="$HOME/.cache/gameunfold-ci/verified-release-artifacts"
+          mkdir -p "$cache"
+          fetch_verified() {
+            local id=$1 digest=$2 dest=$3 file part url attempt code
+            file="$cache/$id-$digest.zip"
+            part="$file.part"
+            (
+              flock -w 120 9
+              if ! printf '%s  %s\n' "$digest" "$file" | sha256sum -c --status; then
+                for attempt in $(seq 1 12); do
+                  echo "Artifact $id: attempt $attempt; partial bytes $(stat -c %s "$part" 2>/dev/null || echo 0)"
+                  # Obtain a fresh signed storage URL without exposing the token or URL in logs.
+                  url=$(curl --silent --show-error --fail --connect-timeout 15 --max-time 40 --proto '=https' -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" -o /dev/null -w '%{redirect_url}' "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip") || continue
+                  [[ "$url" == https://* ]] || { echo "No HTTPS artifact redirect"; continue; }
+                  if curl --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 240 --speed-limit 256 --speed-time 60 --continue-at - --progress-bar --output "$part" "$url"; then
+                    if printf '%s  %s\n' "$digest" "$part" | sha256sum -c; then
+                      mv -f "$part" "$file"
+                      break
+                    fi
+                    rm -f "$part"
+                  else
+                    code=$?
+                    if [[ "$code" == 33 || "$code" == 36 ]]; then rm -f "$part"; fi
+                  fi
+                done
+              fi
+              if [[ ! -f "$file" ]]; then
+                echo "OPEN: artifact $id incomplete; retained $(stat -c %s "$part" 2>/dev/null || echo 0) bytes for next attempt" >&2
+                exit 1
+              fi
+              printf '%s  %s\n' "$digest" "$file" | sha256sum -c
+              cp "$file" "$dest"
+            ) 9>"$cache/$id.lock"
+          }
+          echo "Downloading verified AppImage artifact"
+          fetch_verified 15355582183 dea8583e060535d2f5cc5e24a4575ea00ff10df9e24eb1739265faa2e38f1110 "$work/artifact.zip"
+          bsdtar -xf "$work/artifact.zip" -C "$work/input" --no-same-owner
+          echo "Downloading verified CPython evidence"
+          fetch_verified 15411637497 d5411a8cb55356baffa6399c93af1f967a96dd7dc01e71174458fa09184b9278 "$work/cpython.zip"
+          mkdir "$work/cpython"
+          bsdtar -xf "$work/cpython.zip" -C "$work/cpython" --no-same-owner
+          (cd "$work/cpython"; sha256sum -c SHA256SUMS)
+          unset GH_TOKEN
+          (cd "$work/input"; sha256sum -c SHA256SUMS)
+          revision=d633177c6237a8c40a120f71f03da0481566cee9
+          package="$work/input/GameUnfold-development-${revision:0:12}-x86_64.AppImage"
+          test -f "$package"
+          # ELF section table end is the Type-2 AppImage filesystem offset.
+          # The accepted full artifact hash remains mandatory; a runtime prefix
+          # mismatch is evidence to review, not a verified upstream identity.
+          python - "$package" "$work" <<'PY'
+          import hashlib
+          import json
+          import struct
+          import sys
+          from pathlib import Path
+          package, work = map(Path, sys.argv[1:])
+          data = package.read_bytes()
+          if data[:6] != b"\x7fELF\x02\x01" or data[8:11] != b"AI\x02":
+              raise ValueError("Expected little-endian ELF64 Type-2 AppImage")
+          shoff = struct.unpack_from("<Q", data, 40)[0]
+          shentsize, shnum = struct.unpack_from("<HH", data, 58)
+          offset = shoff + shentsize * shnum
+          if shentsize != 64 or not shnum or not 64 <= offset < len(data) - 96:
+              raise ValueError("Invalid ELF section table")
+          if data[offset:offset+4] != b"hsqs":
+              raise ValueError("SquashFS magic missing at ELF section table end")
+          used = struct.unpack_from("<Q", data, offset + 40)[0]
+          if not 96 <= used <= len(data) - offset:
+              raise ValueError("Invalid SquashFS bytes_used")
+          prefix = data[:offset]
+          actual = hashlib.sha256(prefix).hexdigest()
+          expected = "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d"
+          (work / "runtime.elf").write_bytes(prefix)
+          (work / "payload.squashfs").write_bytes(data[offset:])
+          report = {"offset": offset, "squashfs_bytes_used": used,
+                    "embedded_sha256": actual, "upstream_sha256": expected,
+                    "exact_upstream_match": actual == expected}
+          (work / "reports/runtime-boundary.json").write_text(json.dumps(report, indent=2) + "\n")
+          print("PASS: ELF-derived SquashFS boundary", offset)
+          if actual != expected:
+              print("OPEN: embedded runtime prefix differs from pinned input; provenance review required")
+          PY
+          readelf -h -l -d -n -W "$work/runtime.elf" > "$work/reports/runtime-elf.txt"
+          sha256sum "$work/runtime.elf" | cut -d ' ' -f1 > "$work/reports/runtime-sha256.txt"
+          if command -v unsquashfs >/dev/null; then
+            unsquashfs -no-progress -d "$work/root" "$work/payload.squashfs"
+          else
+            # Use the existing disposable Ubuntu container, not host installs.
+            podman run --rm --pull=never --security-opt=no-new-privileges -v "$work:/work:rw" dockerhub.timeweb.cloud/library/ubuntu:24.04 bash -ec 'apt-get update; apt-get install -y --no-install-recommends squashfs-tools; unsquashfs -no-progress -d /work/root /work/payload.squashfs'
+          fi
+          python packaging/release-evidence/appimage-cpython-stdlib.py "$work/root" "$work/cpython/cpython-notices.json" "$work/reports"
+          (cd "$work/reports"; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS; sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: GameUnfold-AppImage-CPython-stdlib
+          path: ${{ env.GU_CPYTHON_STDLIB }}/reports/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_CPYTHON_STDLIB:-}" in
+            "$RUNNER_TEMP"/gu-cpython-stdlib.*) rm -rf -- "$GU_CPYTHON_STDLIB" ;;
+          esac

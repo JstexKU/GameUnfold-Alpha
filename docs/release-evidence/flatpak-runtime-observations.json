@@ -1,0 +1,70 @@
+{
+  "source_revision": "d633177c6237a8c40a120f71f03da0481566cee9",
+  "run_id": 46372386720,
+  "job_id": 141691980259,
+  "python": "3.13.18",
+  "runtime_branch": "25.08",
+  "records": [
+    {
+      "name": "org.freedesktop.Platform",
+      "commit": "d7954c51f78a8b34e20a4d01942bd7b4881982cb5563371b3cec9c9b4134ebef",
+      "role": "external runtime"
+    },
+    {
+      "name": "org.freedesktop.Sdk",
+      "commit": "d37a58bd1c9164153972e2aa59153edf8b9b8593079931f146943a76fe8fb320",
+      "role": "build SDK"
+    },
+    {
+      "name": "org.freedesktop.Platform.Compat.i386",
+      "commit": "ac487156b3bae53f8aa9caa1d1fa864212fe607feebe516030c46adf5d07abea",
+      "role": "external runtime"
+    },
+    {
+      "name": "org.freedesktop.Platform.GL32.default",
+      "commit": "c699c8240b0eebd1be4147df68aaf94534aca3f38f1c5df607dc4a1f82c36e4c",
+      "role": "app extension"
+    },
+    {
+      "name": "org.freedesktop.Platform.GL.default",
+      "commit": "faea141e54b9c74e75d571e3b001d6a80f2b6757221fd8f29b937ff2486ee2b9",
+      "role": "runtime extension"
+    },
+    {
+      "name": "org.freedesktop.Platform.GL.nvidia-620-73-04",
+      "commit": "689baf7256d2c4ced12ff70ab1efa9702999494dd7c8d5c49a0e6be92ba853f0",
+      "role": "runtime extension"
+    },
+    {
+      "name": "org.freedesktop.Platform.VulkanLayer.MangoHud",
+      "commit": "5e930a39701a1883e46113a3089beb9c7e57636b961d97242f74b9265bb4e7a1",
+      "role": "runtime extension"
+    },
+    {
+      "name": "org.freedesktop.Platform.Locale",
+      "commit": "2c242953ed891c402f6443e122bb210d2fcc0202083ab53e3db36c19f29f8cc4",
+      "role": "runtime extension"
+    },
+    {
+      "name": "org.freedesktop.Platform.VAAPI.nvidia",
+      "commit": "5daf38bf4522cf72deea41381a4c6d9b56536479d5edc4407a167ec1dd867251",
+      "role": "runtime extension"
+    },
+    {
+      "name": "org.freedesktop.Platform.codecs-extra",
+      "commit": "3bf3b955b0227dc63cc89d9b450a03559cf0700b6e04eeb08964d39642dc58ad",
+      "role": "runtime extension"
+    },
+    {
+      "name": "org.freedesktop.Platform.GL.default",
+      "commit": "ea550d0bdbaa416e3b9dbd51a55f5f73612e7c3fe9b1d3733791ed4004f3020b",
+      "role": "runtime extension"
+    }
+  ],
+  "limits": [
+    "Historical runner log observations, not independent OSTree signature verification",
+    "Duplicate GL.default names with distinct commits retained; branch not inferred",
+    "SDK build-only; runtime and extensions externally supplied, not assumed bundled in application",
+    "Exact runtime source and notices, NVIDIA terms, codecs and third-party distribution obligations remain open"
+  ]
+}

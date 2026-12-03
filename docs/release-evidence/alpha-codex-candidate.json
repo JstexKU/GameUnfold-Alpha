@@ -1,0 +1,23 @@
+{
+  "arch_ci_job": 143719943367,
+  "artifact_id": 15645910432,
+  "artifact_zip_sha256": "ddf1f81e84a742222d2f1c4cfbec8445856d38b59e029b30a5ac01e3c228cd58",
+  "buildinfo_installed_equal": true,
+  "exact_payload_changes": [
+    "usr/lib/python3.14/site-packages/gameunfold/ui/app.py"
+  ],
+  "initial_revision": "d63993e59215668021af20ed85d8606647f9556b",
+  "local_test_fixture_only": true,
+  "package_sha256": "18dc0c927968355ecc16a0308ff68da109ada251d334e45830e669c1fecfe079",
+  "package_size": 875369,
+  "pkgbuild_sha256": "2c7175f9caf9bc509e02419bd6f952318d4d4b2231e83c87d05bc3d649a5a3db",
+  "previous_revision": "0eaaef2165a1d43f8c77eb85c7ed01eab147e2d6",
+  "publication": "BLOCKED",
+  "revision": "a728030e13285c27e7998afc1b7bf1dc2aaff1c9",
+  "run": 46953165250,
+  "schema": 1,
+  "source_sha256": "32a2282bfb9d32f5a26be7f1f48604dd6f4ad9162a98b97bef517b0cb6a293c8",
+  "sources_size": 999113,
+  "tag": "v0.1.0-alpha.1",
+  "version": "0.1.0a1"
+}

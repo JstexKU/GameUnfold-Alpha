@@ -1,0 +1,131 @@
+{
+  "schema": 1,
+  "revision": "a728030e13285c27e7998afc1b7bf1dc2aaff1c9",
+  "publication": "BLOCKED",
+  "source_sha256": "32a2282bfb9d32f5a26be7f1f48604dd6f4ad9162a98b97bef517b0cb6a293c8",
+  "package_sha256": "18dc0c927968355ecc16a0308ff68da109ada251d334e45830e669c1fecfe079",
+  "source_only": [
+    {
+      "path": "docs/release-evidence/appimage-runtime-20251108/LICENSE",
+      "upstream": "https://github.com/AppImage/type2-runtime/blob/dd6cebedcbddde9c82f89b011e8e1d40b6e43868/LICENSE",
+      "identity": "EXACT_GIT_BLOB",
+      "license": "MIT upstream repository license",
+      "status": "ORIGINAL_NOTICE_RETAINED"
+    },
+    {
+      "path": "docs/release-evidence/appimage-runtime-20251108/scripts/chroot/build.sh",
+      "upstream": "https://github.com/AppImage/type2-runtime/blob/dd6cebedcbddde9c82f89b011e8e1d40b6e43868/scripts/chroot/build.sh",
+      "identity": "EXACT_GIT_BLOB",
+      "license": "MIT upstream repository license",
+      "status": "ORIGINAL_NOTICE_RETAINED"
+    },
+    {
+      "path": "docs/release-evidence/appimage-runtime-20251108/scripts/common/install-dependencies.sh",
+      "upstream": "https://github.com/AppImage/type2-runtime/blob/dd6cebedcbddde9c82f89b011e8e1d40b6e43868/scripts/common/install-dependencies.sh",
+      "identity": "EXACT_GIT_BLOB",
+      "license": "MIT upstream repository license",
+      "status": "ORIGINAL_NOTICE_RETAINED"
+    },
+    {
+      "path": "docs/release-evidence/appimage-runtime-20251108/scripts/docker/Dockerfile",
+      "upstream": "https://github.com/AppImage/type2-runtime/blob/dd6cebedcbddde9c82f89b011e8e1d40b6e43868/scripts/docker/Dockerfile",
+      "identity": "EXACT_GIT_BLOB",
+      "license": "MIT upstream repository license",
+      "status": "ORIGINAL_NOTICE_RETAINED"
+    },
+    {
+      "path": "docs/release-evidence/appimage-runtime-20251108/src/runtime/Makefile",
+      "upstream": "https://github.com/AppImage/type2-runtime/blob/dd6cebedcbddde9c82f89b011e8e1d40b6e43868/src/runtime/Makefile",
+      "identity": "EXACT_GIT_BLOB",
+      "license": "MIT upstream repository license",
+      "status": "ORIGINAL_NOTICE_RETAINED"
+    },
+    {
+      "path": "docs/release-evidence/appimage-runtime-20251108/patches/libfuse/mount.c.diff",
+      "upstream": "https://github.com/AppImage/type2-runtime/blob/dd6cebedcbddde9c82f89b011e8e1d40b6e43868/patches/libfuse/mount.c.diff",
+      "identity": "EXACT_GIT_BLOB",
+      "license": "LGPL-2.1 scope of modified libfuse file; patch terms/notice open",
+      "status": "OPEN_PATCH_NOTICE_AND_TERMS"
+    },
+    {
+      "path": "docs/release-evidence/appimage-runtime-20251108/alpine-candidates/community/mimalloc2/APKBUILD",
+      "upstream": "https://github.com/alpinelinux/aports/blob/3.21-stable/community/mimalloc2/APKBUILD",
+      "identity": "EXACT_GIT_BLOB",
+      "package_license": "MIT",
+      "recipe_license": "NOASSERTION",
+      "status": "OPEN_RECIPE_LICENSE"
+    },
+    {
+      "path": "docs/release-evidence/appimage-runtime-20251108/alpine-candidates/main/musl/APKBUILD",
+      "upstream": "https://github.com/alpinelinux/aports/blob/efd4d5df7be0ea48d98512671f676fc5ceb14899/main/musl/APKBUILD",
+      "identity": "EXACT_GIT_BLOB",
+      "package_license": "MIT",
+      "recipe_license": "NOASSERTION",
+      "status": "OPEN_RECIPE_LICENSE"
+    },
+    {
+      "path": "docs/release-evidence/appimage-runtime-20251108/alpine-candidates/main/zlib/APKBUILD",
+      "upstream": "https://github.com/alpinelinux/aports/blob/4c2722e7ecc1c5e3ba882429044a101497121223/main/zlib/APKBUILD",
+      "identity": "EXACT_GIT_BLOB",
+      "package_license": "Zlib",
+      "recipe_license": "NOASSERTION",
+      "status": "OPEN_RECIPE_LICENSE"
+    },
+    {
+      "path": "docs/release-evidence/appimage-runtime-20251108/alpine-candidates/main/zstd/APKBUILD",
+      "upstream": "https://github.com/alpinelinux/aports/blob/5c2ddf18f193dafdd25ae7391d96c7e30766eecd/main/zstd/APKBUILD",
+      "identity": "EXACT_GIT_BLOB",
+      "package_license": "BSD-3-Clause OR GPL-2.0-or-later",
+      "recipe_license": "NOASSERTION",
+      "status": "OPEN_RECIPE_LICENSE"
+    },
+    {
+      "path": "docs/release-evidence/umu-1.4.4/LICENSE",
+      "upstream": "https://github.com/Open-Wine-Components/umu-launcher/blob/1.4.4/LICENSE",
+      "identity": "EXACT_GIT_BLOB",
+      "license": "GPLv3 upstream text retained",
+      "status": "ORIGINAL_NOTICE_RETAINED"
+    },
+    {
+      "path": "docs/release-evidence/umu-1.4.4/pyproject.toml",
+      "upstream": "https://github.com/Open-Wine-Components/umu-launcher/blob/1.4.4/pyproject.toml",
+      "identity": "EXACT_GIT_BLOB",
+      "license": "GPLv3 upstream text retained",
+      "status": "ORIGINAL_NOTICE_RETAINED"
+    },
+    {
+      "path": "docs/release-evidence/umu-1.4.4/requirements.in",
+      "upstream": "https://github.com/Open-Wine-Components/umu-launcher/blob/1.4.4/requirements.in",
+      "identity": "EXACT_GIT_BLOB",
+      "license": "GPLv3 upstream text retained",
+      "status": "ORIGINAL_NOTICE_RETAINED"
+    },
+    {
+      "path": "docs/release-evidence/umu-1.4.4/.github/workflows/build-umu-zipapp.yml",
+      "upstream": "https://github.com/Open-Wine-Components/umu-launcher/blob/1.4.4/.github/workflows/build-umu-zipapp.yml",
+      "identity": "EXACT_GIT_BLOB",
+      "license": "GPLv3 upstream text retained",
+      "status": "ORIGINAL_NOTICE_RETAINED"
+    },
+    {
+      "path": "tests/fixtures/libarchive/rar-fixtures.json",
+      "upstream": "https://github.com/libarchive/libarchive/tree/v3.8.2/libarchive/test",
+      "identity": "ALL_FIVE_UUENCODED_VALUES_EXACT",
+      "license": "BSD notices retained; upstream test headers",
+      "status": "ORIGINAL_NOTICE_RETAINED"
+    },
+    {
+      "path": "tests/fixtures/libarchive/NOTICE.txt",
+      "upstream": "https://github.com/libarchive/libarchive/blob/v3.8.2/COPYING",
+      "identity": "COPYING_AND_BOTH_TEST_HEADERS_PRESENT_VERBATIM",
+      "license": "original mixed libarchive distribution notices",
+      "status": "ORIGINAL_NOTICE_RETAINED"
+    }
+  ],
+  "limits": [
+    "No source-only material is included in the Arch binary.",
+    "The libfuse 3.15.0 lib/mount.c header and LICENSE identify LGPL 2.1 scope; retain original notice and resolve patch attribution before publication.",
+    "Alpine package license fields are not evidence of recipe license. No repository-wide LICENSE or COPYING was retrieved from 3.21-stable.",
+    "External provider/runtime terms and security remain open. No signing or owner acceptance."
+  ]
+}

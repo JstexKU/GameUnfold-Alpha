@@ -1,0 +1,36 @@
+# Development-only recipe: generated from a committed checkout.
+# Own code is GPL-3.0-only; composite release gate remains closed.
+pkgname=gameunfold
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='Linux gaming launcher'
+arch=('x86_64')
+url='https://github.com/JstexKU/GameUnfold'
+license=('GPL-3.0-only')
+depends=('python>=3.12' 'pyside6>=6.8' 'shiboken6' 'qt6-svg' 'qt6-wayland'
+         'umu-launcher' 'libtorrent-rasterbar')
+makedepends=('python-build' 'python-installer' 'python-setuptools' 'python-wheel')
+optdepends=('sdl2-compat: direct gamepad navigation'
+            'gamemode: optional game performance service'
+            'mangohud: performance overlay'
+            'bubblewrap: optional process isolation'
+            '7zip: additional archive formats'
+            'innoextract: Inno Setup extraction'
+            'vulkan-tools: Vulkan diagnostics'
+            'mesa-utils: OpenGL diagnostics')
+source=("$pkgname-$pkgver.tar.gz")
+sha256sums=('@SHA256@')
+
+build() {
+    cd "$srcdir/$pkgname-$pkgver"
+    python -m build --wheel --no-isolation
+}
+
+package() {
+    cd "$srcdir/$pkgname-$pkgver"
+    python -m installer --destdir="$pkgdir" dist/*.whl
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/gameunfold/LICENSE"
+    cmp LICENSE "$pkgdir/usr/share/licenses/gameunfold/LICENSE"
+    install -Dm644 packaging/linux/gameunfold.desktop "$pkgdir/usr/share/applications/gameunfold.desktop"
+    install -Dm644 src/gameunfold/assets/gameunfold.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/gameunfold.svg"
+}

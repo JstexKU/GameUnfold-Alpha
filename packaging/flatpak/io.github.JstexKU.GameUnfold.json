@@ -1,0 +1,118 @@
+{
+  "id": "io.github.JstexKU.GameUnfold",
+  "runtime": "org.freedesktop.Platform",
+  "runtime-version": "25.08",
+  "sdk": "org.freedesktop.Sdk",
+  "command": "gameunfold",
+  "finish-args": [
+    "--share=ipc",
+    "--socket=wayland",
+    "--socket=fallback-x11",
+    "--share=network",
+    "--device=dri",
+    "--allow=multiarch",
+    "--talk-name=org.freedesktop.portal.Background",
+    "--socket=pulseaudio",
+    "--env=PATH=/app/bin:/usr/bin:/usr/lib/extensions/vulkan/MangoHud/bin"
+  ],
+  "modules": [
+    {
+      "name": "mit-kerberos",
+      "subdir": "src",
+      "config-opts": [
+        "--with-system-verto=no",
+        "--disable-rpath"
+      ],
+      "post-install": [
+        "install -Dm644 ../README /app/share/licenses/mit-kerberos/README",
+        "install -Dm644 ../NOTICE /app/share/licenses/mit-kerberos/NOTICE"
+      ],
+      "cleanup": [
+        "/bin",
+        "/sbin",
+        "/include",
+        "/lib/pkgconfig",
+        "/share/man",
+        "/share/examples"
+      ],
+      "sources": [
+        {
+          "type": "archive",
+          "url": "https://kerberos.org/dist/krb5/1.22/krb5-1.22.3.tar.gz",
+          "sha256": "fe90af8441ad9fa9b064b8e53077cefb782a96f8a68276b031dc54af1789ff0b"
+        }
+      ]
+    },
+    "python-wheels.json",
+    {
+      "name": "umu-compatibility-probe",
+      "buildsystem": "simple",
+      "build-commands": [
+        "install -Dm755 umu-run /app/libexec/gameunfold/umu-run",
+        "mkdir -p /app/lib/i386-linux-gnu/GL",
+        "install -Dm644 ld.so.conf /app/etc/ld.so.conf"
+      ],
+      "sources": [
+        {
+          "type": "archive",
+          "url": "https://github.com/Open-Wine-Components/umu-launcher/releases/download/1.4.4/umu-launcher-1.4.4-zipapp.tar",
+          "sha256": "eb590691841f7fad3fc3ad8fd5db4ccb87849fe7948e62b28ece7a4ee48cc851"
+        },
+        {
+          "type": "inline",
+          "dest-filename": "ld.so.conf",
+          "contents": "include /run/flatpak/ld.so.conf.d/app-*-org.freedesktop.Platform.GL32.*.conf\n/app/lib/i386-linux-gnu\n"
+        }
+      ]
+    },
+    {
+      "name": "gameunfold",
+      "buildsystem": "simple",
+      "build-commands": [
+        "install -Dm644 LICENSE /app/share/licenses/gameunfold/LICENSE",
+        "cmp LICENSE /app/share/licenses/gameunfold/LICENSE",
+        "python3 packaging/flatpak/prepare-project.py",
+        "PYTHONPATH=/app/lib/python3.13/site-packages python3 -m pip install --no-index --no-deps --no-build-isolation --ignore-installed --prefix=/app .",
+        "PYTHONPATH=/app/lib/python3.13/site-packages python3 -m pip check",
+        "test ! -e /app/lib/python3.13/site-packages/PySide6/QtPdf.abi3.so && test ! -e /app/lib/python3.13/site-packages/PySide6/Qt/lib/libQt6Pdf.so.6",
+        "rm -f /app/lib/python3.13/site-packages/PySide6/Qt/plugins/imageformats/libqpdf.so",
+        "python3 packaging/flatpak/prune-qt.py",
+        "install -Dm644 packaging/appimage/qt-pruning-manifest.json /app/share/gameunfold/qt-pruning-manifest.json",
+        "install -Dm644 packaging/flatpak/io.github.JstexKU.GameUnfold.desktop /app/share/applications/io.github.JstexKU.GameUnfold.desktop",
+        "install -Dm644 src/gameunfold/assets/gameunfold.svg /app/share/icons/hicolor/scalable/apps/io.github.JstexKU.GameUnfold.svg",
+        "install -Dm644 packaging/flatpak/smoke.py /app/share/gameunfold/smoke.py",
+        "install -Dm644 packaging/flatpak/sandbox-smoke.py /app/share/gameunfold/sandbox-smoke.py",
+        "install -Dm644 packaging/flatpak/umu-smoke.py /app/share/gameunfold/umu-smoke.py",
+        "install -Dm644 packaging/flatpak/runtime-integration.py /app/share/gameunfold/runtime-integration.py",
+        "install -Dm755 packaging/flatpak/umu-wrapper /app/bin/umu-run",
+        "install -Dm644 packaging/flatpak/graphics-smoke.py /app/share/gameunfold/graphics-smoke.py",
+        "install -Dm644 packaging/flatpak/media-smoke.py /app/share/gameunfold/media-smoke.py"
+      ],
+      "sources": [
+        {
+          "type": "dir",
+          "path": "source"
+        }
+      ]
+    }
+  ],
+  "add-extensions": {
+    "org.freedesktop.Platform.Compat.i386": {
+      "directory": "lib/i386-linux-gnu",
+      "version": "25.08"
+    },
+    "org.freedesktop.Platform.GL32": {
+      "directory": "lib/i386-linux-gnu/GL",
+      "version": "1.4",
+      "versions": "25.08;1.4",
+      "subdirectories": true,
+      "no-autodownload": false,
+      "autodelete": false,
+      "add-ld-path": "lib",
+      "merge-dirs": "vulkan/icd.d;glvnd/egl_vendor.d;egl/egl_external_platform.d;OpenCL/vendors;lib/dri;lib/d3d;lib/gbm;vulkan/explicit_layer.d;vulkan/implicit_layer.d",
+      "download-if": "active-gl-driver",
+      "enable-if": "active-gl-driver",
+      "autoprune-unless": "active-gl-driver"
+    }
+  }
+}

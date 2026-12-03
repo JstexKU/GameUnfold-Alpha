@@ -1,0 +1,55 @@
+name: GU-040 Arch direct license review
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/arch-direct-license-review.yml'
+      - 'packaging/release-evidence/arch-direct-license-review.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  assemble:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Assemble original notice evidence and verify checksums
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-arch-direct-license-review.XXXXXXXX")
+          echo "GU_ARCH_DIRECT_LICENSE=$work" >> "$GITHUB_ENV"
+          fetch_report() {
+            local id=$1 digest=$2 target=$3
+            mkdir "$work/$target"
+            echo "Fetching evidence $target ($id)"
+            timeout 180 gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$work/$target.zip"
+            printf '%s  %s\n' "$digest" "$work/$target.zip" | sha256sum -c
+            bsdtar -xf "$work/$target.zip" -C "$work/$target" --no-same-owner
+            (cd "$work/$target"; sha256sum -c SHA256SUMS)
+          }
+          fetch_report 15317810825 dff06f48acc55919dca4d0248e7c4bc3354f224eda752940b227dcbea6e22737 arch
+          fetch_report 15424991283 ad3f5d023d073f2737e2fbc5a668e4649af6e480408d5eede90690fb266e5d63 native
+          fetch_report 15423743640 01fae92f1e5855fb282db33d0c0a5139b0fb6a4042a2b4c76d464b92f5c9aa8f notices
+          unset GH_TOKEN
+          python packaging/release-evidence/arch-direct-license-review.py "$work" "$work/reports"
+          (cd "$work/reports"; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS; sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-Arch-direct-license-review
+          path: ${{ env.GU_ARCH_DIRECT_LICENSE }}/reports/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_ARCH_DIRECT_LICENSE:-}" in
+            "$RUNNER_TEMP"/gu-arch-direct-license-review.*) rm -rf -- "$GU_ARCH_DIRECT_LICENSE" ;;
+          esac

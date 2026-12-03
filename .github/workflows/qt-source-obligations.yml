@@ -1,0 +1,53 @@
+name: GU-040 Qt source obligations
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/qt-source-obligations.yml'
+      - 'packaging/release-evidence/qt-source-obligations.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  reconcile:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Reconcile source archive candidates with exact native evidence
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-qt-obligations.XXXXXXXX")
+          echo "GU_QT_OBLIGATIONS=$work" >> "$GITHUB_ENV"
+          fetch_report() {
+            local id=$1 digest=$2 target=$3
+            mkdir "$work/$target"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$work/$target.zip"
+            printf '%s  %s\n' "$digest" "$work/$target.zip" | sha256sum -c
+            bsdtar -xf "$work/$target.zip" -C "$work/$target" --no-same-owner
+            (cd "$work/$target"; sha256sum -c SHA256SUMS)
+          }
+          fetch_report 15368310136 381dc87fa604ee41e90cc5e29149c6c0b0344a2dab06f880ddd7ba6058326ba8 qt
+          fetch_report 15363851280 7a52f1e13e2ab9c67a02e14b8c503e69636ff3f5971b220d3f8180fcc078f613 native
+          unset GH_TOKEN
+          python packaging/release-evidence/qt-source-obligations.py "$work" "$work/reports"
+          (cd "$work/reports"; sha256sum qt-source-obligations.json > SHA256SUMS; sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-Qt-source-obligations
+          path: ${{ env.GU_QT_OBLIGATIONS }}/reports/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_QT_OBLIGATIONS:-}" in
+            "$RUNNER_TEMP"/gu-qt-obligations.*) rm -rf -- "$GU_QT_OBLIGATIONS" ;;
+          esac

@@ -1,0 +1,94 @@
+name: GU-040 Qt module notice evidence
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/qt-module-notices.yml'
+      - 'packaging/release-evidence/qt-module-notices.py'
+permissions:
+  contents: read
+jobs:
+  notices:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Obtain pinned upstream archives and extract original notices
+        shell: bash
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-qt-module-notices.XXXXXXXX")
+          echo "GU_QT_MODULE_NOTICES=$work" >> "$GITHUB_ENV"
+          mkdir "$work/input" "$work/reports"
+          cache="$HOME/.cache/gameunfold-ci/qt-source-notices"
+          mkdir -p "$cache"
+          exec 9>"$cache/lock"
+          flock -w 120 9
+          fetch() {
+            local relative=$1 expected=$2 name file tmp base
+            name=${relative##*/}
+            file="$cache/$expected-$name"
+            tmp="$work/input/$name.part"
+            if [[ -f "$file" ]] && printf '%s  %s\n' "$expected" "$file" | sha256sum -c; then
+              cp "$file" "$work/input/$name"
+              echo "PASS: verified cache $name"
+              return
+            fi
+            for base in https://ftp.fau.de/qtproject https://mirror.accum.se/mirror/qt.io/qtproject https://mirrors.20i.com/pub/qt.io https://qt.mirror.constant.com https://download.qt.io; do
+              echo "Trying $base/$relative"
+              rm -f "$tmp"
+              if curl --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 10 --speed-limit 1024 --speed-time 20 --max-time 120 --progress-bar --output "$tmp" "$base/$relative" &&
+                 printf '%s  %s\n' "$expected" "$tmp" | sha256sum -c; then
+                cp "$tmp" "$file.part"
+                mv -f "$file.part" "$file"
+                mv "$tmp" "$work/input/$name"
+                printf '%s %s\n' "$name" "$base/$relative" >> "$work/reports/download-sources.txt"
+                return
+              fi
+              echo "Mirror failed or digest/size mismatch: $base"
+            done
+            rm -f "$tmp"
+            echo "All mirrors failed for $name" >&2
+            return 1
+          }
+          # These are the first remaining module families, not an exhaustive
+          # mapping of every retained ELF or static third-party component.
+          for module in qtdeclarative qtsvg qtwayland qtshadertools qttools qtimageformats qt5compat qttranslations; do
+            name="$module-everywhere-src-6.12.0.tar.xz"
+            relative="archive/qt/6.12/6.12.0/submodules/$name"
+            # Obtain checksum directly from official Qt HTTPS, not the mirror
+            # providing the archive. No independent signature claim.
+            curl --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 10 --max-time 30 --retry 1 --output "$work/input/$name.sha256" "https://download.qt.io/$relative.sha256"
+            expected=$(awk 'NR==1 {print $1}' "$work/input/$name.sha256")
+            [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
+            printf '%s %s\n' "$expected" "$name" >> "$work/reports/upstream-checksums.txt"
+            fetch "$relative" "$expected"
+          done
+          python - "$work" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+          work = Path(sys.argv[1])
+          pairs = [line.split() for line in (work / "reports/upstream-checksums.txt").read_text().splitlines()]
+          assert len(pairs) == 8
+          (work / "input/module-pins.json").write_text(json.dumps({name: digest for digest, name in pairs}, indent=2) + "\n")
+          PY
+          flock -u 9
+          python packaging/release-evidence/qt-module-notices.py "$work/input" "$work/reports"
+          (cd "$work/reports"; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS; sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-Qt-module-notice-evidence
+          path: ${{ env.GU_QT_MODULE_NOTICES }}/reports/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_QT_MODULE_NOTICES:-}" in
+            "$RUNNER_TEMP"/gu-qt-module-notices.*) rm -rf -- "$GU_QT_MODULE_NOTICES" ;;
+          esac

@@ -1,0 +1,19 @@
+name: GU-040 source delivery contract
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/source-delivery.yml'
+      - 'packaging/release-evidence/*source-delivery.py'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python packaging/release-evidence/test-source-delivery.py

@@ -1,0 +1,445 @@
+name: Linux CI
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-025-audit-hardening, gu-026-adaptive-optimization, gu-027-rollback, gu-028-metadata, gu-029-save-backup, gu-030-storage]
+    # Packaging-only iterations have their own acceptance workflows.
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'scripts/**'
+      - 'pyproject.toml'
+      - 'requirements/**'
+      - 'uv.lock'
+      - 'pytest.ini'
+      - 'ruff.toml'
+      - '.ruff.toml'
+      - 'packaging/flatpak/prepare-proton.sh'
+      - 'packaging/flatpak/launch-fixture.nsi'
+      - '.github/workflows/ci.yml'
+permissions:
+  contents: read
+concurrency:
+  group: linux-ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.12', '3.14']
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 30
+    env:
+      CI_PYTHON: ${{ matrix.python }}
+      QT_QPA_PLATFORM: offscreen
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Create job-local Python environment
+        id: setup
+        run: |
+          python_bin=$(command -v python)
+          if [ "$CI_PYTHON" = "3.12" ] && [ -x "$HOME/.local/bin/python3.12" ]; then
+            python_bin="$HOME/.local/bin/python3.12"
+            echo "Using persistent managed Python: $python_bin"
+          elif [ "$CI_PYTHON" = "3.12" ] && command -v python3.12 >/dev/null 2>&1; then
+            python_bin=$(command -v python3.12)
+          elif [ "$CI_PYTHON" = "3.12" ]; then
+            scratch=$(mktemp -d "$RUNNER_TEMP/gameunfold-python.XXXXXXXX")
+            echo "GU_PYTHON_SCRATCH=$scratch" >> "$GITHUB_ENV"
+            python -m venv "$scratch/bootstrap"
+            "$scratch/bootstrap/bin/python" -m pip install --only-binary=:all: uv==0.12.8
+            uv="$scratch/bootstrap/bin/uv"
+            export UV_PYTHON_INSTALL_DIR="$scratch/python"
+            export UV_CACHE_DIR="$scratch/cache"
+            export UV_PYTHON_BIN_DIR="$scratch/bin"
+            "$uv" python install --no-bin 3.12
+            python_bin=$("$uv" python find --managed-python 3.12)
+          fi
+          "$python_bin" --version
+          "$python_bin" -c 'import os, sys; assert ".".join(map(str, sys.version_info[:2])) == os.environ["CI_PYTHON"]'
+          venv=$(mktemp -d "$RUNNER_TEMP/gameunfold-venv.XXXXXXXX")
+          echo "GU_JOB_VENV=$venv" >> "$GITHUB_ENV"
+          "$python_bin" -m venv "$venv"
+          bash scripts/ci-python-dependencies.sh "$venv/bin/python"
+          echo "$venv/bin" >> "$GITHUB_PATH"
+      - run: python -m pip check
+      - run: python -m pip list --format=freeze
+      - run: ruff check .
+      - name: Full test suite
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        timeout-minutes: 16
+        run: |
+          # Leave time for graceful termination before Actions starts job cleanup.
+          timeout --signal=TERM --kill-after=20s 15m python -m pytest \
+            --basetemp="$GU_JOB_VENV/pytest-tmp" -v -rs --durations=30 -o faulthandler_timeout=60
+      - name: Clean job-local temporary files
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          for path in "${GU_JOB_VENV:-}" "${GU_PYTHON_SCRATCH:-}" "${GU_FIXTURES:-}"; do
+            case "$path" in
+              "$RUNNER_TEMP"/gameunfold-venv.*|"$RUNNER_TEMP"/gameunfold-python.*|"$RUNNER_TEMP"/gameunfold-fixtures.*)
+                if [ -d "$path" ] && [ ! -L "$path" ] && [ "$(dirname -- "$path")" = "$RUNNER_TEMP" ]; then
+                  rm -rf -- "$path"
+                fi
+                ;;
+            esac
+          done
+
+  native-torrent:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 30
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Require host libtorrent Python binding
+        run: python -c 'import libtorrent; print(libtorrent.__file__)'
+      - name: Create job-local Python environment
+        id: setup
+        run: |
+          python --version
+          python -c 'import sys; assert sys.version_info[:2] == (3, 14)'
+          venv=$(mktemp -d "$RUNNER_TEMP/gameunfold-venv.XXXXXXXX")
+          echo "GU_JOB_VENV=$venv" >> "$GITHUB_ENV"
+          python -m venv --system-site-packages "$venv"
+          bash scripts/ci-python-dependencies.sh "$venv/bin/python" native
+          echo "$venv/bin" >> "$GITHUB_PATH"
+      - run: python -c "from gameunfold.downloads.engine import binding; print(binding().__file__)"
+      - run: python -m pytest --basetemp="$GU_JOB_VENV/pytest-tmp" -v tests/test_torrent_downloads.py
+      - name: Clean job-local temporary files
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          for path in "${GU_JOB_VENV:-}" "${GU_PYTHON_SCRATCH:-}" "${GU_FIXTURES:-}"; do
+            case "$path" in
+              "$RUNNER_TEMP"/gameunfold-venv.*|"$RUNNER_TEMP"/gameunfold-python.*|"$RUNNER_TEMP"/gameunfold-fixtures.*)
+                if [ -d "$path" ] && [ ! -L "$path" ] && [ "$(dirname -- "$path")" = "$RUNNER_TEMP" ]; then
+                  rm -rf -- "$path"
+                fi
+                ;;
+            esac
+          done
+
+  native-archive:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 30
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Require host archive utilities
+        run: |
+          command -v bsdtar
+          command -v zip
+          python -c 'import ctypes.util; assert ctypes.util.find_library("archive")'
+      - name: Create job-local Python environment
+        id: setup
+        run: |
+          python --version
+          python -c 'import sys; assert sys.version_info[:2] == (3, 14)'
+          venv=$(mktemp -d "$RUNNER_TEMP/gameunfold-venv.XXXXXXXX")
+          echo "GU_JOB_VENV=$venv" >> "$GITHUB_ENV"
+          python -m venv "$venv"
+          bash scripts/ci-python-dependencies.sh "$venv/bin/python" native
+          echo "$venv/bin" >> "$GITHUB_PATH"
+      - run: python -m pytest --basetemp="$GU_JOB_VENV/pytest-tmp" -v tests/test_archive_extract.py
+      - name: Clean job-local temporary files
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          for path in "${GU_JOB_VENV:-}" "${GU_PYTHON_SCRATCH:-}" "${GU_FIXTURES:-}"; do
+            case "$path" in
+              "$RUNNER_TEMP"/gameunfold-venv.*|"$RUNNER_TEMP"/gameunfold-python.*|"$RUNNER_TEMP"/gameunfold-fixtures.*)
+                if [ -d "$path" ] && [ ! -L "$path" ] && [ "$(dirname -- "$path")" = "$RUNNER_TEMP" ]; then
+                  rm -rf -- "$path"
+                fi
+                ;;
+            esac
+          done
+
+  native-installers:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 30
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Require host installer fixture tools
+        run: |
+          command -v makensis
+          command -v wixl
+      - name: Create job-local Python environment
+        id: setup
+        run: |
+          python --version
+          python -c 'import sys; assert sys.version_info[:2] == (3, 14)'
+          venv=$(mktemp -d "$RUNNER_TEMP/gameunfold-venv.XXXXXXXX")
+          echo "GU_JOB_VENV=$venv" >> "$GITHUB_ENV"
+          python -m venv "$venv"
+          bash scripts/ci-python-dependencies.sh "$venv/bin/python" native
+          echo "$venv/bin" >> "$GITHUB_PATH"
+      - name: Fetch and verify official Inno Setup sample (read only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cache="$HOME/.cache/gameunfold-ci/installer-fixtures"
+          mkdir -p "$cache"
+          exec 9>"$cache/lock"
+          flock 9
+          fixture="$cache/innosetup-6.7.3.exe"
+          digest=9c73c3bae7ed48d44112a0f48e66742c00090bdb5bef71d9d3c056c66e97b732
+          verify() {
+            [[ -f "$1" && ! -L "$1" ]] &&
+              [[ "$(stat -c %s "$1")" = 10592232 ]] &&
+              printf '%s  %s\n' "$digest" "$1" | sha256sum -c -
+          }
+          if verify "$fixture"; then
+            echo "Using verified cached Inno Setup fixture"
+          else
+            part=$(mktemp "$cache/inno.XXXXXXXX")
+            trap 'rm -f -- "$part"' EXIT
+            for attempt in 1 2 3; do
+              if curl --fail --location --proto '=https' --proto-redir '=https' \
+                --connect-timeout 20 --max-time 180 --speed-limit 1024 --speed-time 30 \
+                --retry 2 --retry-all-errors --retry-max-time 240 \
+                https://github.com/jrsoftware/issrc/releases/download/is-6_7_3/innosetup-6.7.3.exe \
+                --output "$part" && verify "$part"; then
+                mv -f -- "$part" "$fixture"
+                break
+              fi
+              echo "Fixture download attempt $attempt failed" >&2
+            done
+            verify "$fixture"
+          fi
+          fixtures=$(mktemp -d "$RUNNER_TEMP/gameunfold-fixtures.XXXXXXXX")
+          echo "GU_FIXTURES=$fixtures" >> "$GITHUB_ENV"
+          cp -- "$fixture" "$fixtures/inno-fixture.exe"
+          verify "$fixtures/inno-fixture.exe"
+      - name: Run installer smoke tests
+        run: |
+          python tests/installer_smoke.py "$GU_FIXTURES" "$GU_FIXTURES/inno-fixture.exe"
+      - name: Clean job-local temporary files
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          for path in "${GU_JOB_VENV:-}" "${GU_PYTHON_SCRATCH:-}" "${GU_FIXTURES:-}"; do
+            case "$path" in
+              "$RUNNER_TEMP"/gameunfold-venv.*|"$RUNNER_TEMP"/gameunfold-python.*|"$RUNNER_TEMP"/gameunfold-fixtures.*)
+                if [ -d "$path" ] && [ ! -L "$path" ] && [ "$(dirname -- "$path")" = "$RUNNER_TEMP" ]; then
+                  rm -rf -- "$path"
+                fi
+                ;;
+            esac
+          done
+
+  desktop-smoke:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 30
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Require virtual X11 display
+        run: |
+          command -v Xvfb
+          command -v xvfb-run
+          command -v xauth
+      - name: Create job-local Python environment
+        id: setup
+        run: |
+          python --version
+          python -c 'import sys; assert sys.version_info[:2] == (3, 14)'
+          venv=$(mktemp -d "$RUNNER_TEMP/gameunfold-venv.XXXXXXXX")
+          echo "GU_JOB_VENV=$venv" >> "$GITHUB_ENV"
+          python -m venv "$venv"
+          bash scripts/ci-python-dependencies.sh "$venv/bin/python"
+          echo "$venv/bin" >> "$GITHUB_PATH"
+      - run: python -m pip check
+      - name: Check Qt X11 platform startup
+        run: xvfb-run -a env QT_QPA_PLATFORM=xcb QT_DEBUG_PLUGINS=1 python -c 'from PySide6.QtWidgets import QApplication; app = QApplication([]); print(app.platformName())'
+      - run: xvfb-run -a env QT_QPA_PLATFORM=xcb python -m pytest --basetemp="$GU_JOB_VENV/pytest-tmp" -v tests/test_stage_audit.py
+      - name: Verify Alpha UMU pause and explicit Qt system selection
+        shell: bash
+        timeout-minutes: 6
+        run: |
+          set -euo pipefail
+          scratch=$(mktemp -d "$RUNNER_TEMP/gameunfold-managed-umu.XXXXXXXX")
+          trap 'rm -rf -- "$scratch"' EXIT
+          xvfb-run -a env QT_QPA_PLATFORM=xcb python tests/managed_umu_smoke.py "$scratch"
+      - name: Verify desktop startup without UMU on PATH
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch=$(mktemp -d "$RUNNER_TEMP/gameunfold-no-umu.XXXXXXXX")
+          trap 'rm -rf -- "$scratch"' EXIT
+          mkdir -p "$scratch/bin" "$scratch/home" "$scratch/config" "$scratch/data" "$scratch/cache"
+          python_bin=$(command -v python)
+          xvfb-run -a env PATH="$scratch/bin" HOME="$scratch/home" XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data" XDG_CACHE_HOME="$scratch/cache" QT_QPA_PLATFORM=xcb "$python_bin" -c 'import shutil; assert shutil.which("umu-run") is None'
+          set +e
+          timeout 12s xvfb-run -a env PATH="$scratch/bin" HOME="$scratch/home" XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data" XDG_CACHE_HOME="$scratch/cache" QT_QPA_PLATFORM=xcb "$python_bin" -m gameunfold
+          rc=$?
+          set -e
+          test "$rc" -eq 124
+      - name: Render handheld Qt preview
+        run: |
+          preview=$(mktemp -d "$RUNNER_TEMP/gameunfold-ux-preview.XXXXXXXX")
+          echo "GU_PREVIEW=$preview" >> "$GITHUB_ENV"
+          xvfb-run -a -s "-screen 0 1280x800x24" env QT_QPA_PLATFORM=xcb python scripts/render_handheld_preview.py "$preview"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: GameUnfold-handheld-Qt-preview
+          path: ${{ env.GU_PREVIEW }}/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Clean job-local temporary files
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          for path in "${GU_JOB_VENV:-}" "${GU_PYTHON_SCRATCH:-}" "${GU_FIXTURES:-}" "${GU_PREVIEW:-}"; do
+            case "$path" in
+              "$RUNNER_TEMP"/gameunfold-venv.*|"$RUNNER_TEMP"/gameunfold-python.*|"$RUNNER_TEMP"/gameunfold-fixtures.*|"$RUNNER_TEMP"/gameunfold-ux-preview.*)
+                if [ -d "$path" ] && [ ! -L "$path" ] && [ "$(dirname -- "$path")" = "$RUNNER_TEMP" ]; then
+                  rm -rf -- "$path"
+                fi
+                ;;
+            esac
+          done
+
+  native-managed-umu:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 60
+    env:
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Require native runtime and fixture tools
+        run: |
+          command -v python3
+          command -v bwrap
+          command -v makensis
+          command -v wixl
+          command -v x86_64-w64-mingw32-gcc
+          command -v xvfb-run
+          command -v xauth
+          command -v curl
+          python3 --version
+          bwrap --version
+          test "$(id -u)" -ne 0
+      - name: Create isolated fixture and Python environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gameunfold-umu-runtime.XXXXXXXX")
+          echo "GU_UMU_WORK=$work" >> "$GITHUB_ENV"
+          python -m venv "$work/venv"
+          bash scripts/ci-python-dependencies.sh "$work/venv/bin/python"
+          mkdir -m 700 "$work/home-root" "$work/game" "$work/proton"
+          cp packaging/flatpak/launch-fixture.nsi "$work/game/"
+          (cd "$work/game" && makensis launch-fixture.nsi)
+          test -s "$work/game/launch-fixture.exe"
+          mkdir -m 700 "$work/installer-build" "$work/installer"
+          cp "$work/game/launch-fixture.exe" "$work/installer-build/"
+          cp tests/managed-umu-installer.nsi "$work/installer-build/"
+          (cd "$work/installer-build" && makensis managed-umu-installer.nsi)
+          mv "$work/installer-build/setup.exe" "$work/installer/"
+          test -s "$work/installer/setup.exe"
+          mkdir -m 700 "$work/msi-build" "$work/msi"
+          x86_64-w64-mingw32-gcc -std=c11 -Os -Wall -Wextra -Werror -static \
+            -o "$work/msi-build/Demo.exe" tests/managed-umu-game.c
+          test -s "$work/msi-build/Demo.exe"
+          cp tests/managed-umu-installer.wxs "$work/msi-build/"
+          printf '%s' GU_MSI_PAYLOAD_OK > "$work/msi-build/installed.txt"
+          (cd "$work/msi-build" && wixl -o fixture.msi managed-umu-installer.wxs)
+          mv "$work/msi-build/fixture.msi" "$work/msi/"
+          test -s "$work/msi/fixture.msi"
+      - name: Prepare verified upstream GE-Proton fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          cache="$HOME/.cache/gameunfold-ci/flatpak-25.08"
+          mkdir -p "$cache"
+          exec 9>"$cache/lock"
+          flock -w 900 9
+          bash packaging/flatpak/prepare-proton.sh "$cache/proton-archives" "$GU_UMU_WORK/proton"
+      - name: Run Windows PE, NSIS, Winetricks and MSI through system UMU
+        shell: bash
+        timeout-minutes: 45
+        run: |
+          set -euo pipefail
+          xvfb-run -a env QT_QPA_PLATFORM=xcb "$GU_UMU_WORK/venv/bin/python" \
+            tests/managed_umu_runtime.py "$GU_UMU_WORK/home-root" \
+            "$GU_UMU_WORK/proton/GE-Proton11-14-x86_64" "$GU_UMU_WORK/game/launch-fixture.exe"
+      - name: Clean job-owned temporary files
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          case "${GU_UMU_WORK:-}" in
+            "$RUNNER_TEMP"/gameunfold-umu-runtime.*)
+              if [ -d "$GU_UMU_WORK" ] && [ ! -L "$GU_UMU_WORK" ] && [ "$(dirname -- "$GU_UMU_WORK")" = "$RUNNER_TEMP" ]; then
+                rm -rf -- "$GU_UMU_WORK"
+              fi
+              ;;
+          esac
+
+  native-isolation:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 10
+    env:
+      GU_REQUIRE_PID_NAMESPACE: '1'
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Require Bubblewrap
+        run: |
+          command -v bwrap
+          bwrap --version
+      - name: Inspect runner namespace permissions (read only)
+        run: |
+          echo "Runner: $RUNNER_NAME"
+          id
+          uname -r
+          findmnt -T /proc -o TARGET,SOURCE,FSTYPE,OPTIONS
+          readlink /proc/self/ns/user /proc/self/ns/mnt /proc/self/ns/pid
+          grep -E '^(NoNewPrivs|Seccomp|CapEff|CapBnd):' /proc/self/status
+          cat /proc/self/uid_map /proc/self/gid_map
+      - name: Create job-local Python environment
+        run: |
+          venv=$(mktemp -d "$RUNNER_TEMP/gameunfold-venv.XXXXXXXX")
+          echo "GU_JOB_VENV=$venv" >> "$GITHUB_ENV"
+          python -m venv "$venv"
+          bash scripts/ci-python-dependencies.sh "$venv/bin/python" native
+          echo "$venv/bin" >> "$GITHUB_PATH"
+      - name: Require native PID, network and read-only mount tests
+        run: python -m pytest --basetemp="$GU_JOB_VENV/pytest-tmp" -v -rs tests/test_pid_namespace.py
+      - name: Clean job-local temporary files
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          case "${GU_JOB_VENV:-}" in
+            "$RUNNER_TEMP"/gameunfold-venv.*)
+              if [ -d "$GU_JOB_VENV" ] && [ ! -L "$GU_JOB_VENV" ] && [ "$(dirname -- "$GU_JOB_VENV")" = "$RUNNER_TEMP" ]; then
+                rm -rf -- "$GU_JOB_VENV"
+              fi
+              ;;
+          esac

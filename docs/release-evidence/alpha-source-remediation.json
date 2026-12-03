@@ -1,0 +1,90 @@
+{
+  "schema": 1,
+  "publication": "BLOCKED",
+  "historical_candidate_revision": "a728030e13285c27e7998afc1b7bf1dc2aaff1c9",
+  "historical_package_sha256": "18dc0c927968355ecc16a0308ff68da109ada251d334e45830e669c1fecfe079",
+  "historical_source_sha256": "32a2282bfb9d32f5a26be7f1f48604dd6f4ad9162a98b97bef517b0cb6a293c8",
+  "removed_source_only": [
+    {
+      "path": "docs/release-evidence/appimage-runtime-20251108/alpine-candidates/community/mimalloc2/APKBUILD",
+      "upstream_repository": "alpinelinux/aports",
+      "upstream_revision": "5a1a5dc3216a69e3cd66a57ee07cb5ef01b8be39",
+      "upstream_path": "community/mimalloc2/APKBUILD",
+      "size": 3003,
+      "sha256": "bb2618381e98ef508b41697d9177b7d1fef6f61bf38543aa055b9e0002c3c54b",
+      "git_blob": "368248c8d7689046a08ce9d824275c428b612bad",
+      "decision": "REMOVE_FROM_FUTURE_ARCH_SOURCE_RECIPE_LICENSE_UNCONFIRMED"
+    },
+    {
+      "path": "docs/release-evidence/appimage-runtime-20251108/alpine-candidates/main/musl/APKBUILD",
+      "upstream_repository": "alpinelinux/aports",
+      "upstream_revision": "efd4d5df7be0ea48d98512671f676fc5ceb14899",
+      "upstream_path": "main/musl/APKBUILD",
+      "size": 6648,
+      "sha256": "5c31b8e5c25bcc4fe51e913dce8e057bebaf9c8980b88f76bc19d05d67a906ba",
+      "git_blob": "8c376ed07168827e127e51a86cd08d9b1f17fd47",
+      "decision": "REMOVE_FROM_FUTURE_ARCH_SOURCE_RECIPE_LICENSE_UNCONFIRMED"
+    },
+    {
+      "path": "docs/release-evidence/appimage-runtime-20251108/alpine-candidates/main/zlib/APKBUILD",
+      "upstream_repository": "alpinelinux/aports",
+      "upstream_revision": "4c2722e7ecc1c5e3ba882429044a101497121223",
+      "upstream_path": "main/zlib/APKBUILD",
+      "size": 821,
+      "sha256": "47ba2fb65734f65fbbfc980d261cf86ab99e8c5bad9d0977a59620cde18ffd53",
+      "git_blob": "1568356d1bfd174c79bc446fb03cdc086bc0462e",
+      "decision": "REMOVE_FROM_FUTURE_ARCH_SOURCE_RECIPE_LICENSE_UNCONFIRMED"
+    },
+    {
+      "path": "docs/release-evidence/appimage-runtime-20251108/alpine-candidates/main/zstd/APKBUILD",
+      "upstream_repository": "alpinelinux/aports",
+      "upstream_revision": "5c2ddf18f193dafdd25ae7391d96c7e30766eecd",
+      "upstream_path": "main/zstd/APKBUILD",
+      "size": 2419,
+      "sha256": "7344ccab938fb86eb3eb437f1caa11c99ceca58c475b31458d3ab04cce2e2388",
+      "git_blob": "db6668c17973f214f3110d469cb3f26b6c7eccc8",
+      "decision": "REMOVE_FROM_FUTURE_ARCH_SOURCE_RECIPE_LICENSE_UNCONFIRMED"
+    },
+    {
+      "path": "docs/release-evidence/appimage-runtime-20251108/patches/libfuse/mount.c.diff",
+      "upstream_repository": "AppImage/type2-runtime",
+      "upstream_revision": "dd6cebedcbddde9c82f89b011e8e1d40b6e43868",
+      "upstream_path": "patches/libfuse/mount.c.diff",
+      "size": 3060,
+      "sha256": "1c7fd9e26717545a476b226b083a9f9d05676c180edbd71a04bbd8a73599dc44",
+      "git_blob": "e3a698150ac90049277e9bb583249e6f85123383",
+      "decision": "REMOVE_FROM_FUTURE_ARCH_SOURCE_PATCH_NOTICE_OPEN"
+    }
+  ],
+  "libfuse_attribution": {
+    "upstream": "https://github.com/libfuse/libfuse/tree/fuse-3.15.0",
+    "mount_c_git_blob": "d71e6fc5571904039e9fc948c493bffc5cb8f74d",
+    "copyright": "Copyright (C) 2001-2007 Miklos Szeredi",
+    "license_file_git_blob": "184a5b27c6cfec5ff4c70ab186ab94c82dae1de3",
+    "lgpl_text_git_blob": "4362b49151d7b34ef83b3067a8f9c9f877d72a0e",
+    "license_scope": "LGPL-2.1 for lib/ according to upstream LICENSE; patch attribution not fully cleared"
+  },
+  "exact_staging_check": {
+    "review_revision": "f102abe04c019d51c27fc087ab5c1eaa75d8fddd",
+    "archive_sha256": "58a6de004f438940fd13648dcfc2cf33c7ffeb6eb5d41914f5f386d9c2c6878e",
+    "manifest_sha256": "a1f56d5db7a0bc90cf6428db3b8cc9970bcd4033c38a0a5150c617e255d6b773",
+    "manifest_git_blob": "ab994b15adbb994c4be4469b85db90f18a87751d",
+    "verifier_sha256": "38109cfe30a3966da4b465d178a75b1c0b196d0c92a2eb911812db279f827b16",
+    "verifier_git_blob": "a4c198eb8b9cb232c028bf7614199de73912d047",
+    "files_verified": 11,
+    "components": 23,
+    "buildinfo_identity_checks": 19,
+    "exit_code": 1,
+    "stderr": "REJECTED: Unresolved component review",
+    "status": "EXPECTED_REJECTION_OPEN_REVIEW"
+  },
+  "next_candidate_required": true,
+  "public_repository_history": "BLOCKED_UNCLEARED_HISTORICAL_BLOBS_REMAIN",
+  "limits": [
+    "Deletion from the working tree is not removal from Git history.",
+    "Do not make the private repository public as-is; clear historical rights or create a separately reviewed clean source snapshot with no uncleared history.",
+    "Do not publish the a728030 source archive or binary as the approved release. Build and pin a new candidate from a clean source revision before publication.",
+    "Private historical AppImage evidence can be recovered using pinned upstream references; the remaining copied recipe is not a standalone build kit.",
+    "Physical acceptance, external security and source-only terms for other material remain separate gates."
+  ]
+}

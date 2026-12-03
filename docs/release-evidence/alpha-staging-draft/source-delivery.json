@@ -1,0 +1,360 @@
+{
+  "schema": 1,
+  "revision": "a728030e13285c27e7998afc1b7bf1dc2aaff1c9",
+  "format": "arch",
+  "binary": "gameunfold-0.1.0a1-1-x86_64.pkg.tar.zst",
+  "components": [
+    {
+      "id": "gameunfold",
+      "version": "0.1.0a1",
+      "scope": "bundled",
+      "license": "GPL-3.0-only",
+      "source_identity": "a728030e13285c27e7998afc1b7bf1dc2aaff1c9",
+      "materials": [
+        "gameunfold-0.1.0a1.tar.gz",
+        "PKGBUILD",
+        "LICENSE",
+        "NOTICE.txt",
+        "inventory.json",
+        "SRCINFO",
+        "BUILDINFO",
+        "PKGINFO",
+        "component-inventory.json",
+        "alpha-source-materials-review.json"
+      ],
+      "review_status": "OPEN"
+    },
+    {
+      "id": "python",
+      "version": "3.14.10-3",
+      "scope": "external",
+      "license": "NOASSERTION",
+      "source_identity": "BUILDINFO observation python 3.14.10-3",
+      "materials": [
+        "component-inventory.json",
+        "alpha-source-materials-review.json"
+      ],
+      "review_status": "OPEN"
+    },
+    {
+      "id": "pyside6",
+      "version": "6.12.0-4.1",
+      "scope": "external",
+      "license": "NOASSERTION",
+      "source_identity": "BUILDINFO observation pyside6 6.12.0-4.1",
+      "materials": [
+        "component-inventory.json",
+        "alpha-source-materials-review.json"
+      ],
+      "review_status": "OPEN"
+    },
+    {
+      "id": "shiboken6",
+      "version": "6.12.0-4.1",
+      "scope": "external",
+      "license": "NOASSERTION",
+      "source_identity": "BUILDINFO observation shiboken6 6.12.0-4.1",
+      "materials": [
+        "component-inventory.json",
+        "alpha-source-materials-review.json"
+      ],
+      "review_status": "OPEN"
+    },
+    {
+      "id": "qt6-svg",
+      "version": "6.12.1-1.1",
+      "scope": "external",
+      "license": "NOASSERTION",
+      "source_identity": "BUILDINFO observation qt6-svg 6.12.1-1.1",
+      "materials": [
+        "component-inventory.json",
+        "alpha-source-materials-review.json"
+      ],
+      "review_status": "OPEN"
+    },
+    {
+      "id": "qt6-wayland",
+      "version": "6.12.1-1.1",
+      "scope": "external",
+      "license": "NOASSERTION",
+      "source_identity": "BUILDINFO observation qt6-wayland 6.12.1-1.1",
+      "materials": [
+        "component-inventory.json",
+        "alpha-source-materials-review.json"
+      ],
+      "review_status": "OPEN"
+    },
+    {
+      "id": "umu-launcher",
+      "version": "1.4.3-1",
+      "scope": "external",
+      "license": "NOASSERTION",
+      "source_identity": "BUILDINFO observation umu-launcher 1.4.3-1",
+      "materials": [
+        "component-inventory.json",
+        "alpha-source-materials-review.json"
+      ],
+      "review_status": "OPEN"
+    },
+    {
+      "id": "libtorrent-rasterbar",
+      "version": "1:2.1.2-2.1",
+      "scope": "external",
+      "license": "NOASSERTION",
+      "source_identity": "BUILDINFO observation libtorrent-rasterbar 1:2.1.2-2.1",
+      "materials": [
+        "component-inventory.json",
+        "alpha-source-materials-review.json"
+      ],
+      "review_status": "OPEN"
+    },
+    {
+      "id": "sdl2-compat",
+      "version": "2.32.74-1.1",
+      "scope": "external",
+      "license": "NOASSERTION",
+      "source_identity": "BUILDINFO observation sdl2-compat 2.32.74-1.1",
+      "materials": [
+        "component-inventory.json",
+        "alpha-source-materials-review.json"
+      ],
+      "review_status": "OPEN"
+    },
+    {
+      "id": "gamemode",
+      "version": "NOT_OBSERVED",
+      "scope": "external",
+      "license": "NOASSERTION",
+      "source_identity": "BUILDINFO observation gamemode NOT_OBSERVED",
+      "materials": [
+        "component-inventory.json",
+        "alpha-source-materials-review.json"
+      ],
+      "review_status": "OPEN"
+    },
+    {
+      "id": "mangohud",
+      "version": "0.8.4-1.1",
+      "scope": "external",
+      "license": "NOASSERTION",
+      "source_identity": "BUILDINFO observation mangohud 0.8.4-1.1",
+      "materials": [
+        "component-inventory.json",
+        "alpha-source-materials-review.json"
+      ],
+      "review_status": "OPEN"
+    },
+    {
+      "id": "bubblewrap",
+      "version": "0.13.1-1.1",
+      "scope": "external",
+      "license": "NOASSERTION",
+      "source_identity": "BUILDINFO observation bubblewrap 0.13.1-1.1",
+      "materials": [
+        "component-inventory.json",
+        "alpha-source-materials-review.json"
+      ],
+      "review_status": "OPEN"
+    },
+    {
+      "id": "7zip",
+      "version": "26.06-1.1",
+      "scope": "external",
+      "license": "NOASSERTION",
+      "source_identity": "BUILDINFO observation 7zip 26.06-1.1",
+      "materials": [
+        "component-inventory.json",
+        "alpha-source-materials-review.json"
+      ],
+      "review_status": "OPEN"
+    },
+    {
+      "id": "innoextract",
+      "version": "NOT_OBSERVED",
+      "scope": "external",
+      "license": "NOASSERTION",
+      "source_identity": "BUILDINFO observation innoextract NOT_OBSERVED",
+      "materials": [
+        "component-inventory.json",
+        "alpha-source-materials-review.json"
+      ],
+      "review_status": "OPEN"
+    },
+    {
+      "id": "vulkan-tools",
+      "version": "1.4.363.0-1.1",
+      "scope": "external",
+      "license": "NOASSERTION",
+      "source_identity": "BUILDINFO observation vulkan-tools 1.4.363.0-1.1",
+      "materials": [
+        "component-inventory.json",
+        "alpha-source-materials-review.json"
+      ],
+      "review_status": "OPEN"
+    },
+    {
+      "id": "mesa-utils",
+      "version": "9.0.0-7.1",
+      "scope": "external",
+      "license": "NOASSERTION",
+      "source_identity": "BUILDINFO observation mesa-utils 9.0.0-7.1",
+      "materials": [
+        "component-inventory.json",
+        "alpha-source-materials-review.json"
+      ],
+      "review_status": "OPEN"
+    },
+    {
+      "id": "python-build",
+      "version": "1.6.1-1",
+      "scope": "build_only",
+      "license": "NOASSERTION",
+      "source_identity": "BUILDINFO observation python-build 1.6.1-1",
+      "materials": [
+        "component-inventory.json",
+        "alpha-source-materials-review.json"
+      ],
+      "review_status": "OPEN"
+    },
+    {
+      "id": "python-installer",
+      "version": "1.1.0-1",
+      "scope": "build_only",
+      "license": "NOASSERTION",
+      "source_identity": "BUILDINFO observation python-installer 1.1.0-1",
+      "materials": [
+        "component-inventory.json",
+        "alpha-source-materials-review.json"
+      ],
+      "review_status": "OPEN"
+    },
+    {
+      "id": "python-setuptools",
+      "version": "1:84.2.1-1",
+      "scope": "build_only",
+      "license": "NOASSERTION",
+      "source_identity": "BUILDINFO observation python-setuptools 1:84.2.1-1",
+      "materials": [
+        "component-inventory.json",
+        "alpha-source-materials-review.json"
+      ],
+      "review_status": "OPEN"
+    },
+    {
+      "id": "python-wheel",
+      "version": "0.48.0-1",
+      "scope": "build_only",
+      "license": "NOASSERTION",
+      "source_identity": "BUILDINFO observation python-wheel 0.48.0-1",
+      "materials": [
+        "component-inventory.json",
+        "alpha-source-materials-review.json"
+      ],
+      "review_status": "OPEN"
+    },
+    {
+      "id": "ge-proton",
+      "version": "GE-Proton11-14",
+      "scope": "external",
+      "license": "NOASSERTION",
+      "source_identity": "Codex test observation; not release-pinned",
+      "materials": [
+        "component-inventory.json",
+        "alpha-source-materials-review.json"
+      ],
+      "review_status": "OPEN"
+    },
+    {
+      "id": "proton-cachyos",
+      "version": "NOT_PINNED",
+      "scope": "external",
+      "license": "NOASSERTION",
+      "source_identity": "Official provider acquisition; not release-pinned",
+      "materials": [
+        "component-inventory.json",
+        "alpha-source-materials-review.json"
+      ],
+      "review_status": "OPEN"
+    },
+    {
+      "id": "steam-linux-runtime",
+      "version": "4.0.20261110.268882",
+      "scope": "external",
+      "license": "NOASSERTION",
+      "source_identity": "Codex test observation; not release-pinned",
+      "materials": [
+        "component-inventory.json",
+        "alpha-source-materials-review.json"
+      ],
+      "review_status": "OPEN"
+    }
+  ],
+  "files": [
+    {
+      "name": "gameunfold-0.1.0a1-1-x86_64.pkg.tar.zst",
+      "kind": "binary",
+      "size": 875369,
+      "sha256": "18dc0c927968355ecc16a0308ff68da109ada251d334e45830e669c1fecfe079"
+    },
+    {
+      "name": "gameunfold-0.1.0a1.tar.gz",
+      "kind": "source",
+      "size": 999113,
+      "sha256": "32a2282bfb9d32f5a26be7f1f48604dd6f4ad9162a98b97bef517b0cb6a293c8"
+    },
+    {
+      "name": "PKGBUILD",
+      "kind": "build_recipe",
+      "size": 1567,
+      "sha256": "2c7175f9caf9bc509e02419bd6f952318d4d4b2231e83c87d05bc3d649a5a3db"
+    },
+    {
+      "name": "LICENSE",
+      "kind": "notice",
+      "size": 35149,
+      "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+    },
+    {
+      "name": "NOTICE.txt",
+      "kind": "notice",
+      "size": 6013,
+      "sha256": "614f1979e14be32d185794abf55cec521e04f8e3c7f7e75896dc2db8d30e2af9"
+    },
+    {
+      "name": "inventory.json",
+      "kind": "review",
+      "size": 150124,
+      "sha256": "4085a74c801e430ef739c66ff3fe6c81fe2c7dda99656f99f3a27d8bc7661714"
+    },
+    {
+      "name": "SRCINFO",
+      "kind": "build_recipe",
+      "size": 989,
+      "sha256": "23b41f8e9180e45772390217b9c8ade25627b5a00a0291e1ec5bd29c0fbb87ed"
+    },
+    {
+      "name": "BUILDINFO",
+      "kind": "review",
+      "size": 62659,
+      "sha256": "493680ad2e55f61779bc7d9a65ee6a06d1fa50bc32b0eb3e74a4c767193b4d9e"
+    },
+    {
+      "name": "PKGINFO",
+      "kind": "review",
+      "size": 967,
+      "sha256": "468447d6fb3f9ca3ec3b024f0e4c870274190c0e1a3de31039d3490d0bebc0b5"
+    },
+    {
+      "name": "component-inventory.json",
+      "kind": "review",
+      "size": 4113,
+      "sha256": "f3396c0978cdf26af5b67bdc5e31b7f395c707d25eb3df7a1adbd75dfafcc0a3"
+    },
+    {
+      "name": "alpha-source-materials-review.json",
+      "kind": "review",
+      "size": 6480,
+      "sha256": "744dea9da1ca2b12ff843f1087a90014237d37db354a40df424f0a1e4a37ac94"
+    }
+  ]
+}

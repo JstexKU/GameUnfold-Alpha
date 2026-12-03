@@ -1,0 +1,53 @@
+name: GU-040 AppImage native owner candidates
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/appimage-native-owner-candidates.yml'
+      - 'packaging/release-evidence/appimage-native-owner-candidates.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  reconcile:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Reconcile historical native inventory and build package list
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-native-owners.XXXXXXXX")
+          echo "GU_NATIVE_OWNERS=$work" >> "$GITHUB_ENV"
+          fetch_report() {
+            local id=$1 digest=$2 target=$3
+            mkdir "$work/$target"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$work/$target.zip"
+            printf '%s  %s\n' "$digest" "$work/$target.zip" | sha256sum -c
+            bsdtar -xf "$work/$target.zip" -C "$work/$target" --no-same-owner
+          }
+          fetch_report 15363851280 7a52f1e13e2ab9c67a02e14b8c503e69636ff3f5971b220d3f8180fcc078f613 native
+          fetch_report 15355791137 a28bfc447c313e2f30bd425892f93fd55bd43bc33fa3a4b4f695e74b9fb75c50 build
+          unset GH_TOKEN
+          (cd "$work/native"; sha256sum -c SHA256SUMS)
+          python packaging/release-evidence/appimage-native-owner-candidates.py "$work" "$work/reports"
+          (cd "$work/reports"; sha256sum appimage-native-owner-candidates.json > SHA256SUMS; sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-AppImage-native-owner-candidates
+          path: ${{ env.GU_NATIVE_OWNERS }}/reports/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_NATIVE_OWNERS:-}" in
+            "$RUNNER_TEMP"/gu-native-owners.*) rm -rf -- "$GU_NATIVE_OWNERS" ;;
+          esac

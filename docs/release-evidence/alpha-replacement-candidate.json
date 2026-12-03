@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "revision": "0eaaef2165a1d43f8c77eb85c7ed01eab147e2d6",
+  "version": "0.1.0a1",
+  "tag": "v0.1.0-alpha.1",
+  "publication": "BLOCKED",
+  "status": "REPLACEMENT_EXACT_REVIEW_PASSED_SECURITY_PENDING",
+  "supersedes": "e51e400a8f76d1f8c8e649e04d6c6aa1f5f05987",
+  "runs": {
+    "arch": 46760729171,
+    "linux": 46760729247
+  },
+  "artifacts": {
+    "arch": {
+      "id": 15547322542,
+      "sha256": "27ecbaeb8d7fef764eb5cc22979707788305e7d3db63f4b2c7f20ebb3b5b0f9e"
+    }
+  },
+  "historical_python_audit": {
+    "run": 46735131449,
+    "revision": "e51e400a8f76d1f8c8e649e04d6c6aa1f5f05987",
+    "status": "NOT_SAME_REVISION"
+  },
+  "exact_review": {
+    "revision": "5502bd50734fa8335becc124a2dd8da67e78b75b",
+    "run": 46840667694,
+    "job": 143320153836,
+    "artifact": 15584096230,
+    "artifact_sha256": "f98f481bd71c88dd8d6f10fb2092869339cc221cfe51382cfe1fb515e72c3720",
+    "package_sha256": "323e890fe7c83ab6d7f7212dbdcb10f0db351303eead0c70e80ead62239052ed",
+    "source_sha256": "8810834f090756e50177b853221c6627a352216843696f3c8bf834c12067c810",
+    "exact_source_changes": [
+      "usr/lib/python3.14/site-packages/gameunfold/runners/umu.py",
+      "usr/lib/python3.14/site-packages/gameunfold/ui/proton.py"
+    ],
+    "dependency_declarations_equal": true,
+    "dependency_input_changes": [],
+    "buildinfo_installed_equal": true,
+    "buildinfo_removed_count": 0,
+    "buildinfo_added_count": 0,
+    "fixture_and_license_changes": [],
+    "scope": "Confirmed from successful exact comparison job logs and artifact metadata; not a new binary build or independent artifact extraction."
+  },
+  "pending_gates": [
+    "Refresh Python and native security evidence for replacement; historical records remain historical even with identical dependency identities.",
+    "Resolve or explicitly disposition remaining native and external runtime findings, including Proton payload scope.",
+    "Accept exact replacement source and recipe; repeat signing rehearsal for replacement.",
+    "Owner local signing and explicit publication authorization."
+  ]
+}

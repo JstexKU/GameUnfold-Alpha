@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "revision": "e51e400a8f76d1f8c8e649e04d6c6aa1f5f05987",
+  "version": "0.1.0a1",
+  "tag": "v0.1.0-alpha.1",
+  "publication": "BLOCKED",
+  "runs": {
+    "arch": 46735131468,
+    "linux": 46735131619,
+    "python": 46735131449
+  },
+  "artifacts": {
+    "arch": {
+      "id": 15536405119,
+      "sha256": "a71acaf212291dea8457177dacb3e22d8ed33b6987c60664ece60bbd3b75ab59"
+    },
+    "python": {
+      "id": 15535931866,
+      "sha256": "b587723e9c5a6be40f2bb94420a052796acf52b3e84223555adf2894a721e114"
+    }
+  }
+}

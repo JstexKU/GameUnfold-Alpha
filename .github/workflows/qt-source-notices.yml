@@ -1,0 +1,75 @@
+name: GU-040 Qt source notice evidence
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/qt-source-notices.yml'
+      - 'packaging/release-evidence/qt-source-notices.py'
+permissions:
+  contents: read
+jobs:
+  notices:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Obtain pinned upstream archives and extract original notices
+        shell: bash
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-qt-notices.XXXXXXXX")
+          echo "GU_QT_NOTICES=$work" >> "$GITHUB_ENV"
+          mkdir "$work/input" "$work/reports"
+          cache="$HOME/.cache/gameunfold-ci/qt-source-notices"
+          mkdir -p "$cache"
+          exec 9>"$cache/lock"
+          flock -w 120 9
+          fetch() {
+            local relative=$1 expected=$2 size=$3 name file tmp base
+            name=${relative##*/}
+            file="$cache/$expected-$name"
+            tmp="$work/input/$name.part"
+            if [[ -f "$file" ]] && printf '%s  %s\n' "$expected" "$file" | sha256sum -c; then
+              cp "$file" "$work/input/$name"
+              echo "PASS: verified cache $name"
+              return
+            fi
+            for base in https://ftp.fau.de/qtproject https://mirror.accum.se/mirror/qt.io/qtproject https://mirrors.20i.com/pub/qt.io https://qt.mirror.constant.com https://download.qt.io; do
+              echo "Trying $base/$relative"
+              rm -f "$tmp"
+              if curl --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 10 --speed-limit 1024 --speed-time 20 --max-time 120 --progress-bar --output "$tmp" "$base/$relative" &&
+                 [[ "$(stat -c %s "$tmp")" = "$size" ]] &&
+                 printf '%s  %s\n' "$expected" "$tmp" | sha256sum -c; then
+                cp "$tmp" "$file.part"
+                mv -f "$file.part" "$file"
+                mv "$tmp" "$work/input/$name"
+                printf '%s %s\n' "$name" "$base/$relative" >> "$work/reports/download-sources.txt"
+                return
+              fi
+              echo "Mirror failed or digest/size mismatch: $base"
+            done
+            rm -f "$tmp"
+            echo "All mirrors failed for $name" >&2
+            return 1
+          }
+          fetch official_releases/QtForPython/pyside6/PySide6-6.12.0-src/pyside-setup-everywhere-src-6.12.0.tar.xz 099c1a597cf33c1b000e11cf68a0b82d216fb802bf81726efc720394f10c7751 18211772
+          fetch archive/qt/6.12/6.12.0/submodules/qtbase-everywhere-src-6.12.0.tar.xz a951bd163c7b80fc6b8c88d7668fb56abf91c152373e13c10666763238131307 51220268
+          flock -u 9
+          python packaging/release-evidence/qt-source-notices.py "$work/input" "$work/reports"
+          (cd "$work/reports"; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS; sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-Qt-source-notice-evidence
+          path: ${{ env.GU_QT_NOTICES }}/reports/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_QT_NOTICES:-}" in
+            "$RUNNER_TEMP"/gu-qt-notices.*) rm -rf -- "$GU_QT_NOTICES" ;;
+          esac

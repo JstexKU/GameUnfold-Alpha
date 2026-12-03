@@ -1,0 +1,15 @@
+GameUnfold's own code and both project-owned SVG logos are GPL-3.0-only.
+See LICENSE for the complete text.
+
+The source tree contains five libarchive v3.8.2 RAR test fixtures, encoded
+in tests/fixtures/libarchive/rar-fixtures.json. Original copyright and
+redistribution notices are retained in tests/fixtures/libarchive/NOTICE.txt.
+
+Historical AppImage type2-runtime materials are attributed in
+docs/release-evidence/appimage-runtime-20251108/REVIEW.md and accompanied
+by the upstream MIT LICENSE. Historical UMU 1.4.4 materials retain the
+upstream GPLv3 LICENSE in docs/release-evidence/umu-1.4.4/.
+
+This Arch package installs GameUnfold's own code and artwork. System
+packages and downloaded Proton, Wine and Steam Linux Runtime components
+are obtained separately and retain their upstream terms.

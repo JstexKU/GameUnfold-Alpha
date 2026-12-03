@@ -1,0 +1,48 @@
+name: GU-040 license review queue
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/license-review-queue.yml'
+      - 'packaging/release-evidence/license-review-queue.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Generate review queues from exact native register
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-license-queue.XXXXXXXX")
+          echo "GU_LICENSE_QUEUE=$work" >> "$GITHUB_ENV"
+          mkdir "$work/input" "$work/reports"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15363851280/zip" > "$work/artifact.zip"
+          printf '%s  %s\n' 7a52f1e13e2ab9c67a02e14b8c503e69636ff3f5971b220d3f8180fcc078f613 "$work/artifact.zip" | sha256sum -c
+          bsdtar -xf "$work/artifact.zip" -C "$work/input" --no-same-owner
+          unset GH_TOKEN
+          (cd "$work/input"; sha256sum -c SHA256SUMS)
+          python packaging/release-evidence/license-review-queue.py "$work/input/native-register.json" "$work/reports"
+          (cd "$work/reports"; sha256sum *.json *.tsv > SHA256SUMS; sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-license-review-queue
+          path: ${{ env.GU_LICENSE_QUEUE }}/reports/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_LICENSE_QUEUE:-}" in
+            "$RUNNER_TEMP"/gu-license-queue.*) rm -rf -- "$GU_LICENSE_QUEUE" ;;
+          esac

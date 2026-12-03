@@ -1,0 +1,65 @@
+name: GU-040 Flatpak source correspondence candidates
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/flatpak-source-evidence.yml'
+      - 'packaging/release-evidence/flatpak-source-evidence.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  source:
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [umu, wheels, kerberos]
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Fetch digest-pinned historical evidence
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCOPE: ${{ matrix.scope }}
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-flatpak-source.XXXXXXXX")
+          echo "GU_FLATPAK_SOURCE=$work" >> "$GITHUB_ENV"
+          mkdir "$work/input" "$work/reports"
+          case "$SCOPE" in
+            umu) id=15421271384; digest=e530d992c11cb1cb62bac001119fbd2df30b5b23d6371d087a532f107fb3438f ;;
+            wheels) id=15421903619; digest=190162260a599e15bcb94e2804ea7e0cfa25897b4856a554aeaf9ee0879015a3 ;;
+            kerberos) id=15421718612; digest=cf158dc1e41a2cd8a7a5f14fd7a0dcf0adfa442e38b66357ff2834713d031ede ;;
+            *) exit 1 ;;
+          esac
+          timeout 180 gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$work/input.zip"
+          printf '%s  %s\n' "$digest" "$work/input.zip" | sha256sum -c
+          bsdtar -xf "$work/input.zip" -C "$work/input" --no-same-owner
+          (cd "$work/input"; sha256sum -c SHA256SUMS)
+      - name: Collect exact-version source candidates without executing code
+        shell: bash
+        env:
+          SCOPE: ${{ matrix.scope }}
+        run: |
+          set -euo pipefail
+          python packaging/release-evidence/flatpak-source-evidence.py "$GU_FLATPAK_SOURCE" "$SCOPE"
+          (cd "$GU_FLATPAK_SOURCE/reports"; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS; sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && env.GU_FLATPAK_SOURCE != ''
+        with:
+          name: GameUnfold-Flatpak-source-${{ matrix.scope }}
+          path: ${{ env.GU_FLATPAK_SOURCE }}/reports/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_FLATPAK_SOURCE:-}" in
+            "$RUNNER_TEMP"/gu-flatpak-source.*) rm -rf -- "$GU_FLATPAK_SOURCE" ;;
+          esac

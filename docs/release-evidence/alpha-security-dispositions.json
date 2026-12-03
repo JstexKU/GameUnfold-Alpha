@@ -1,0 +1,551 @@
+{
+  "schema": 1,
+  "revision": "a728030e13285c27e7998afc1b7bf1dc2aaff1c9",
+  "package_sha256": "18dc0c927968355ecc16a0308ff68da109ada251d334e45830e669c1fecfe079",
+  "publication": "BLOCKED",
+  "refresh": {
+    "run": 46959887599,
+    "artifact": 15648302657,
+    "sha256": "ac89f621568b8b85df00cf11b88d5bbc647e26a2517a317e0d56f7cd8188ad44",
+    "revision": "52340af1f690c95ca92f619cc233c92d9c2ae384",
+    "queried_at_utc": "2026-12-02T20:08:33.347940+00:00",
+    "direct_identities": 15,
+    "direct_at_or_above_fixed": 5,
+    "direct_open_matches": 0,
+    "direct_missing_optional_versions": [
+      "gamemode",
+      "innoextract"
+    ],
+    "historical_native_identities": 370,
+    "historical_at_or_above_fixed": 256,
+    "historical_open_groups": 27,
+    "historical_open_pairs": 50,
+    "historical_unique_cves": 46,
+    "runner_version_drift": 0,
+    "osv_identities": 16,
+    "osv_matches": 0
+  },
+  "historical_scope_revision": "e51e400a8f76d1f8c8e649e04d6c6aa1f5f05987",
+  "rows": [
+    {
+      "package": "curl",
+      "observed": "8.23.0-2.1",
+      "cve": "CVE-2025-5025",
+      "upstream_fix": "8.14.0",
+      "source": "https://curl.se/docs/CVE-2025-5025.html",
+      "status": "UPSTREAM_FIX_DOCUMENTED_DISTRO_CONFIRMATION_OPEN",
+      "disposition": "UPSTREAM_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "curl",
+      "observed": "8.23.0-2.1",
+      "cve": "CVE-2025-4947",
+      "upstream_fix": "8.14.0",
+      "source": "https://curl.se/docs/CVE-2025-4947.html",
+      "status": "UPSTREAM_FIX_DOCUMENTED_DISTRO_CONFIRMATION_OPEN",
+      "disposition": "UPSTREAM_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "libtiff",
+      "observed": "4.7.2-2.1",
+      "cve": "CVE-2022-3599",
+      "upstream_fix": "4.5.0",
+      "source": "https://libtiff.gitlab.io/libtiff/releases/v4.5.0.html",
+      "status": "UPSTREAM_FIX_DOCUMENTED_DISTRO_CONFIRMATION_OPEN",
+      "disposition": "UPSTREAM_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "libtiff",
+      "observed": "4.7.2-2.1",
+      "cve": "CVE-2022-34526",
+      "upstream_fix": "4.5.0",
+      "source": "https://libtiff.gitlab.io/libtiff/releases/v4.5.0.html",
+      "status": "UPSTREAM_FIX_DOCUMENTED_DISTRO_CONFIRMATION_OPEN",
+      "disposition": "UPSTREAM_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "libtiff",
+      "observed": "4.7.2-2.1",
+      "cve": "CVE-2022-3570",
+      "upstream_fix": "4.5.0",
+      "source": "https://libtiff.gitlab.io/libtiff/releases/v4.5.0.html",
+      "status": "UPSTREAM_FIX_DOCUMENTED_DISTRO_CONFIRMATION_OPEN",
+      "disposition": "UPSTREAM_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "libtiff",
+      "observed": "4.7.2-2.1",
+      "cve": "CVE-2022-3627",
+      "upstream_fix": "4.5.0",
+      "source": "https://libtiff.gitlab.io/libtiff/releases/v4.5.0.html",
+      "status": "UPSTREAM_FIX_DOCUMENTED_DISTRO_CONFIRMATION_OPEN",
+      "disposition": "UPSTREAM_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "libtiff",
+      "observed": "4.7.2-2.1",
+      "cve": "CVE-2022-3597",
+      "upstream_fix": "4.5.0",
+      "source": "https://libtiff.gitlab.io/libtiff/releases/v4.5.0.html",
+      "status": "UPSTREAM_FIX_DOCUMENTED_DISTRO_CONFIRMATION_OPEN",
+      "disposition": "UPSTREAM_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "libtiff",
+      "observed": "4.7.2-2.1",
+      "cve": "CVE-2022-2056",
+      "upstream_fix": "4.5.0",
+      "source": "https://libtiff.gitlab.io/libtiff/releases/v4.5.0.html",
+      "status": "UPSTREAM_FIX_DOCUMENTED_DISTRO_CONFIRMATION_OPEN",
+      "disposition": "UPSTREAM_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "libtiff",
+      "observed": "4.7.2-2.1",
+      "cve": "CVE-2022-2057",
+      "upstream_fix": "4.5.0",
+      "source": "https://libtiff.gitlab.io/libtiff/releases/v4.5.0.html",
+      "status": "UPSTREAM_FIX_DOCUMENTED_DISTRO_CONFIRMATION_OPEN",
+      "disposition": "UPSTREAM_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "libtiff",
+      "observed": "4.7.2-2.1",
+      "cve": "CVE-2022-2058",
+      "upstream_fix": "4.5.0",
+      "source": "https://libtiff.gitlab.io/libtiff/releases/v4.5.0.html",
+      "status": "UPSTREAM_FIX_DOCUMENTED_DISTRO_CONFIRMATION_OPEN",
+      "disposition": "UPSTREAM_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "openssl",
+      "observed": "4.1.0-1",
+      "cve": "CVE-2022-2068",
+      "upstream_fix": "3.0.4",
+      "source": "https://www.openssl-library.org/news/vulnerabilities/index.html",
+      "status": "UPSTREAM_FIX_DOCUMENTED_DISTRO_CONFIRMATION_OPEN",
+      "basis": "Historical fix; later branch correspondence remains open",
+      "disposition": "UPSTREAM_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "openssl",
+      "observed": "4.1.0-1",
+      "cve": "CVE-2021-4044",
+      "upstream_fix": "3.0.1",
+      "source": "https://www.openssl-library.org/news/vulnerabilities/index.html",
+      "status": "UPSTREAM_FIX_DOCUMENTED_DISTRO_CONFIRMATION_OPEN",
+      "basis": "Historical fix; later branch correspondence remains open",
+      "disposition": "UPSTREAM_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "openssl",
+      "observed": "4.1.0-1",
+      "cve": "CVE-2025-4575",
+      "upstream_fix": "3.5.1",
+      "source": "https://www.openssl-library.org/news/vulnerabilities/index.html",
+      "status": "UPSTREAM_FIX_DOCUMENTED_DISTRO_CONFIRMATION_OPEN",
+      "basis": "Historical fix; later branch correspondence remains open",
+      "disposition": "UPSTREAM_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "openssl",
+      "observed": "4.1.0-1",
+      "cve": "CVE-2016-6309",
+      "upstream_fix": "1.1.0b",
+      "source": "https://www.openssl-library.org/news/vulnerabilities/index.html",
+      "status": "UPSTREAM_FIX_DOCUMENTED_DISTRO_CONFIRMATION_OPEN",
+      "basis": "Historical fix; later branch correspondence remains open",
+      "disposition": "UPSTREAM_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "lib32-openssl",
+      "observed": "1:4.1.0-2",
+      "cve": "CVE-2016-6309",
+      "upstream_fix": "1.1.0b",
+      "source": "https://www.openssl-library.org/news/vulnerabilities/index.html",
+      "status": "UPSTREAM_FIX_DOCUMENTED_DISTRO_CONFIRMATION_OPEN",
+      "basis": "Separate 32-bit distribution build remains open",
+      "disposition": "UPSTREAM_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "openssl",
+      "observed": "4.1.0-1",
+      "cve": "CVE-2017-3737",
+      "upstream_fix": "1.0.2n",
+      "source": "https://security-tracker.debian.org/tracker/CVE-2017-3737",
+      "status": "UPSTREAM_FIX_DOCUMENTED_DISTRO_CONFIRMATION_OPEN",
+      "basis": "Historical fix; later branch correspondence remains open",
+      "disposition": "UPSTREAM_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "lib32-openssl",
+      "observed": "1:4.1.0-2",
+      "cve": "CVE-2017-3737",
+      "upstream_fix": "1.0.2n",
+      "source": "https://security-tracker.debian.org/tracker/CVE-2017-3737",
+      "status": "UPSTREAM_FIX_DOCUMENTED_DISTRO_CONFIRMATION_OPEN",
+      "basis": "Separate 32-bit distribution build remains open",
+      "disposition": "UPSTREAM_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "openssl",
+      "observed": "4.1.0-1",
+      "cve": "CVE-2016-7056",
+      "upstream_fix": "1.0.2",
+      "source": "https://www.suse.com/security/cve/CVE-2016-7056.html",
+      "status": "UPSTREAM_FIX_DOCUMENTED_DISTRO_CONFIRMATION_OPEN",
+      "basis": "Historical fix; later branch correspondence remains open",
+      "disposition": "UPSTREAM_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "lib32-openssl",
+      "observed": "1:4.1.0-2",
+      "cve": "CVE-2016-7056",
+      "upstream_fix": "1.0.2",
+      "source": "https://www.suse.com/security/cve/CVE-2016-7056.html",
+      "status": "UPSTREAM_FIX_DOCUMENTED_DISTRO_CONFIRMATION_OPEN",
+      "basis": "Separate 32-bit distribution build remains open",
+      "disposition": "UPSTREAM_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "libxml2",
+      "observed": "2.15.4-1.1",
+      "cve": "CVE-2025-6170",
+      "upstream_fix": "2.13.9",
+      "source": "https://newreleases.io/project/gnome-gitlab/GNOME/libxml2/release/v2.13.9",
+      "status": "UPSTREAM_FIX_DOCUMENTED_DISTRO_CONFIRMATION_OPEN",
+      "basis": "Mirrored upstream notes, GNOME endpoint HTTP 406; corroboration https://www.suse.com/support/update/announcement/2025/suse-su-202502355-1/",
+      "disposition": "UPSTREAM_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "libxml2",
+      "observed": "2.15.4-1.1",
+      "cve": "CVE-2025-49794",
+      "upstream_fix": "2.13.9",
+      "source": "https://newreleases.io/project/gnome-gitlab/GNOME/libxml2/release/v2.13.9",
+      "status": "UPSTREAM_FIX_DOCUMENTED_DISTRO_CONFIRMATION_OPEN",
+      "basis": "Mirrored upstream notes, GNOME endpoint HTTP 406; corroboration https://www.suse.com/support/update/announcement/2025/suse-su-202502355-1/",
+      "disposition": "UPSTREAM_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "libxml2",
+      "observed": "2.15.4-1.1",
+      "cve": "CVE-2025-49795",
+      "upstream_fix": "2.13.9",
+      "source": "https://newreleases.io/project/gnome-gitlab/GNOME/libxml2/release/v2.13.9",
+      "status": "UPSTREAM_FIX_DOCUMENTED_DISTRO_CONFIRMATION_OPEN",
+      "basis": "Mirrored upstream notes, GNOME endpoint HTTP 406; corroboration https://www.suse.com/support/update/announcement/2025/suse-su-202502355-1/",
+      "disposition": "UPSTREAM_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "libxml2",
+      "observed": "2.15.4-1.1",
+      "cve": "CVE-2025-49796",
+      "upstream_fix": "2.13.9",
+      "source": "https://newreleases.io/project/gnome-gitlab/GNOME/libxml2/release/v2.13.9",
+      "status": "UPSTREAM_FIX_DOCUMENTED_DISTRO_CONFIRMATION_OPEN",
+      "basis": "Mirrored upstream notes, GNOME endpoint HTTP 406; corroboration https://www.suse.com/support/update/announcement/2025/suse-su-202502355-1/",
+      "disposition": "UPSTREAM_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "openjpeg2",
+      "observed": "2.5.4-1.1",
+      "cve": "CVE-2020-27844",
+      "upstream_fix": "2.4.0",
+      "source": "https://security-tracker.debian.org/tracker/CVE-2020-27844",
+      "status": "UPSTREAM_FIX_DOCUMENTED_DISTRO_CONFIRMATION_OPEN",
+      "basis": "Debian tracker identifies upstream fix commit and release; CachyOS build ancestry open",
+      "disposition": "UPSTREAM_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "openjpeg2",
+      "observed": "2.5.4-1.1",
+      "cve": "CVE-2021-3575",
+      "upstream_fix": "2.5.1",
+      "source": "https://security-tracker.debian.org/tracker/CVE-2021-3575",
+      "status": "UPSTREAM_FIX_DOCUMENTED_DISTRO_CONFIRMATION_OPEN",
+      "basis": "Debian tracker identifies upstream fix commit and release; CachyOS build ancestry open",
+      "disposition": "UPSTREAM_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "libtiff",
+      "observed": "4.7.2-2.1",
+      "cve": "CVE-2022-48281",
+      "upstream_fix": null,
+      "source": "https://security-tracker.debian.org/tracker/CVE-2022-48281",
+      "status": "OTHER_DISTRO_FIX_EVIDENCE_CACHYOS_OPEN",
+      "basis": "Debian tracker marks tiff fixed in its recent packages; upstream patch references retained at source URL. Debian package revision is not a CachyOS fix version.",
+      "disposition": "OTHER_DISTRO_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "libtiff",
+      "observed": "4.7.2-2.1",
+      "cve": "CVE-2022-3970",
+      "upstream_fix": null,
+      "source": "https://security-tracker.debian.org/tracker/CVE-2022-3970",
+      "status": "OTHER_DISTRO_FIX_EVIDENCE_CACHYOS_OPEN",
+      "basis": "Debian tracker marks tiff fixed in its recent packages; upstream patch references retained at source URL. Debian package revision is not a CachyOS fix version.",
+      "disposition": "OTHER_DISTRO_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "libtiff",
+      "observed": "4.7.2-2.1",
+      "cve": "CVE-2022-2953",
+      "upstream_fix": null,
+      "source": "https://security-tracker.debian.org/tracker/CVE-2022-2953",
+      "status": "OTHER_DISTRO_FIX_EVIDENCE_CACHYOS_OPEN",
+      "basis": "Debian tracker marks tiff fixed in its recent packages; upstream patch references retained at source URL. Debian package revision is not a CachyOS fix version.",
+      "disposition": "OTHER_DISTRO_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "libtiff",
+      "observed": "4.7.2-2.1",
+      "cve": "CVE-2022-2869",
+      "upstream_fix": null,
+      "source": "https://security-tracker.debian.org/tracker/CVE-2022-2869",
+      "status": "OTHER_DISTRO_FIX_EVIDENCE_CACHYOS_OPEN",
+      "basis": "Debian tracker marks tiff fixed in its recent packages; upstream patch references retained at source URL. Debian package revision is not a CachyOS fix version.",
+      "disposition": "OTHER_DISTRO_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "libtiff",
+      "observed": "4.7.2-2.1",
+      "cve": "CVE-2022-2868",
+      "upstream_fix": null,
+      "source": "https://security-tracker.debian.org/tracker/CVE-2022-2868",
+      "status": "OTHER_DISTRO_FIX_EVIDENCE_CACHYOS_OPEN",
+      "basis": "Debian tracker marks tiff fixed in its recent packages; upstream patch references retained at source URL. Debian package revision is not a CachyOS fix version.",
+      "disposition": "OTHER_DISTRO_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "libtiff",
+      "observed": "4.7.2-2.1",
+      "cve": "CVE-2022-2867",
+      "upstream_fix": null,
+      "source": "https://security-tracker.debian.org/tracker/CVE-2022-2867",
+      "status": "OTHER_DISTRO_FIX_EVIDENCE_CACHYOS_OPEN",
+      "basis": "Debian tracker marks tiff fixed in its recent packages; upstream patch references retained at source URL. Debian package revision is not a CachyOS fix version.",
+      "disposition": "OTHER_DISTRO_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "libtiff",
+      "observed": "4.7.2-2.1",
+      "cve": "CVE-2022-2521",
+      "upstream_fix": null,
+      "source": "https://security-tracker.debian.org/tracker/CVE-2022-2521",
+      "status": "OTHER_DISTRO_FIX_EVIDENCE_CACHYOS_OPEN",
+      "basis": "Debian tracker marks tiff fixed in its recent packages; upstream patch references retained at source URL. Debian package revision is not a CachyOS fix version.",
+      "disposition": "OTHER_DISTRO_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "libtiff",
+      "observed": "4.7.2-2.1",
+      "cve": "CVE-2022-2520",
+      "upstream_fix": null,
+      "source": "https://security-tracker.debian.org/tracker/CVE-2022-2520",
+      "status": "OTHER_DISTRO_FIX_EVIDENCE_CACHYOS_OPEN",
+      "basis": "Debian tracker marks tiff fixed in its recent packages; upstream patch references retained at source URL. Debian package revision is not a CachyOS fix version.",
+      "disposition": "OTHER_DISTRO_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "libtiff",
+      "observed": "4.7.2-2.1",
+      "cve": "CVE-2022-2519",
+      "upstream_fix": null,
+      "source": "https://security-tracker.debian.org/tracker/CVE-2022-2519",
+      "status": "OTHER_DISTRO_FIX_EVIDENCE_CACHYOS_OPEN",
+      "basis": "Debian tracker marks tiff fixed in its recent packages; upstream patch references retained at source URL. Debian package revision is not a CachyOS fix version.",
+      "disposition": "OTHER_DISTRO_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "libtiff",
+      "observed": "4.7.2-2.1",
+      "cve": "CVE-2022-1623",
+      "upstream_fix": null,
+      "source": "https://security-tracker.debian.org/tracker/CVE-2022-1623",
+      "status": "OTHER_DISTRO_FIX_EVIDENCE_CACHYOS_OPEN",
+      "basis": "Debian tracker marks tiff fixed in its recent packages; upstream patch references retained at source URL. Debian package revision is not a CachyOS fix version.",
+      "disposition": "OTHER_DISTRO_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "libtiff",
+      "observed": "4.7.2-2.1",
+      "cve": "CVE-2022-1622",
+      "upstream_fix": null,
+      "source": "https://security-tracker.debian.org/tracker/CVE-2022-1622",
+      "status": "OTHER_DISTRO_FIX_EVIDENCE_CACHYOS_OPEN",
+      "basis": "Debian tracker marks tiff fixed in its recent packages; upstream patch references retained at source URL. Debian package revision is not a CachyOS fix version.",
+      "disposition": "OTHER_DISTRO_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "libtiff",
+      "observed": "4.7.2-2.1",
+      "cve": "CVE-2022-1355",
+      "upstream_fix": null,
+      "source": "https://security-tracker.debian.org/tracker/CVE-2022-1355",
+      "status": "OTHER_DISTRO_FIX_EVIDENCE_CACHYOS_OPEN",
+      "basis": "Debian tracker marks tiff fixed in its recent packages; upstream patch references retained at source URL. Debian package revision is not a CachyOS fix version.",
+      "disposition": "OTHER_DISTRO_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "libtiff",
+      "observed": "4.7.2-2.1",
+      "cve": "CVE-2022-1354",
+      "upstream_fix": null,
+      "source": "https://security-tracker.debian.org/tracker/CVE-2022-1354",
+      "status": "OTHER_DISTRO_FIX_EVIDENCE_CACHYOS_OPEN",
+      "basis": "Debian tracker marks tiff fixed in its recent packages; upstream patch references retained at source URL. Debian package revision is not a CachyOS fix version.",
+      "disposition": "OTHER_DISTRO_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "coreutils",
+      "observed": "9.12-3.1",
+      "cve": "CVE-2025-5278",
+      "upstream_fix": null,
+      "source": "https://security-tracker.debian.org/tracker/CVE-2025-5278",
+      "status": "OPEN_CONFLICT_OR_APPLICABILITY",
+      "basis": "Debian unstable 9.12-0.3 listed unfixed; Ubuntu has downstream fixes and CNA range differs. No CachyOS clearance.",
+      "disposition": "UPSTREAM_ANCESTRY_REPORTED_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "cryptsetup",
+      "observed": "2.8.9-1.1",
+      "cve": "CVE-2016-4484",
+      "upstream_fix": null,
+      "source": "https://security-tracker.debian.org/tracker/CVE-2016-4484",
+      "status": "OPEN_CONFLICT_OR_APPLICABILITY",
+      "basis": "Issue specific to Debian initrd script; investigate actual CachyOS initramfs implementation; no generic cryptsetup upstream version threshold.",
+      "disposition": "HOST_BOOT_SCOPE_NOT_LAUNCHER_PATH_CONFIRM_TARGET"
+    },
+    {
+      "package": "giflib",
+      "observed": "6.1.3-2.1",
+      "cve": "CVE-2020-23922",
+      "upstream_fix": null,
+      "source": "https://security-tracker.debian.org/tracker/CVE-2020-23922",
+      "status": "OTHER_DISTRO_FIX_EVIDENCE_CACHYOS_OPEN",
+      "basis": "Debian 5.2.2-1 fixed, issue in gif2rgb CLI; exact CachyOS source remains open.",
+      "disposition": "OTHER_DISTRO_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "glibc",
+      "observed": "2.44+r78+gfcfb867c58ab-1",
+      "cve": "CVE-2020-29573",
+      "upstream_fix": null,
+      "source": "https://security-tracker.debian.org/tracker/CVE-2020-29573",
+      "status": "OTHER_DISTRO_FIX_EVIDENCE_CACHYOS_OPEN",
+      "basis": "Documented upstream affected range before 2.23; Debian explains historical fix reference. Exact git snapshot ancestry remains open.",
+      "disposition": "OTHER_DISTRO_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "lib32-glibc",
+      "observed": "2.44+r78+gfcfb867c58ab-1",
+      "cve": "CVE-2020-29573",
+      "upstream_fix": null,
+      "source": "https://security-tracker.debian.org/tracker/CVE-2020-29573",
+      "status": "OTHER_DISTRO_FIX_EVIDENCE_CACHYOS_OPEN",
+      "basis": "Documented upstream affected range before 2.23; Debian explains historical fix reference. Exact git snapshot ancestry remains open.",
+      "disposition": "OTHER_DISTRO_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "glibc",
+      "observed": "2.44+r78+gfcfb867c58ab-1",
+      "cve": "CVE-2021-38604",
+      "upstream_fix": null,
+      "source": "https://security-tracker.debian.org/tracker/CVE-2021-38604",
+      "status": "OTHER_DISTRO_FIX_EVIDENCE_CACHYOS_OPEN",
+      "basis": "Historical range through 2.34; Debian references upstream fix commits 4cc79c217744743077bf7a0ec5e0a4318f1e6641 and b805aebd42364fe696e417808a700fdb9800c9e8.",
+      "disposition": "OTHER_DISTRO_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "gmp",
+      "observed": "6.3.0-3.1",
+      "cve": "CVE-2021-43618",
+      "upstream_fix": null,
+      "source": "https://security-tracker.debian.org/tracker/CVE-2021-43618",
+      "status": "OTHER_DISTRO_FIX_EVIDENCE_CACHYOS_OPEN",
+      "basis": "Debian references upstream fix 561a9c25298e; affected through 6.2.1. Exact build ancestry open.",
+      "disposition": "OTHER_DISTRO_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "krb5",
+      "observed": "1.22.2-2.1",
+      "cve": "CVE-2017-15088",
+      "upstream_fix": null,
+      "source": "https://security-tracker.debian.org/tracker/CVE-2017-15088",
+      "status": "OTHER_DISTRO_FIX_EVIDENCE_CACHYOS_OPEN",
+      "basis": "Debian references fix fbb687db1088ddd894d975996e5f6a4252b9a2b4 and distinguishes Red Hat-specific network exposure.",
+      "disposition": "OTHER_DISTRO_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "libjpeg-turbo",
+      "observed": "3.2.1-1",
+      "cve": "CVE-2021-20205",
+      "upstream_fix": null,
+      "source": "https://security-tracker.debian.org/tracker/CVE-2021-20205",
+      "status": "OTHER_DISTRO_FIX_EVIDENCE_CACHYOS_OPEN",
+      "basis": "Debian references upstream commit 1719d12e51641cce5c77e259516649ba5ef6303c; historical affected releases 2.0.90 and 2.0.91.",
+      "disposition": "OTHER_DISTRO_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "pam",
+      "observed": "1.7.3-1.1",
+      "cve": "CVE-2025-6020",
+      "upstream_fix": null,
+      "source": "https://security-tracker.debian.org/tracker/CVE-2025-6020",
+      "status": "OTHER_DISTRO_FIX_EVIDENCE_CACHYOS_OPEN",
+      "basis": "Debian references upstream fix 475bd60c552b98c7eddb3270b0b4196847c0072e in v1.7.1 and warns about incomplete downstream application in an older build.",
+      "disposition": "OTHER_DISTRO_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "systemd",
+      "observed": "262.2-1",
+      "cve": "CVE-2025-4598",
+      "upstream_fix": null,
+      "source": "https://security-tracker.debian.org/tracker/CVE-2025-4598",
+      "status": "OTHER_DISTRO_FIX_EVIDENCE_CACHYOS_OPEN",
+      "basis": "Debian references upstream fix 868d95577ec9f862580ad365726515459be582fc in v258 and c58a8a6ec9817275bb4babaa2c08e0e35090d4e3 in v257.6.",
+      "disposition": "OTHER_DISTRO_EVIDENCE_DOWNSTREAM_OPEN"
+    },
+    {
+      "package": "xdg-utils",
+      "observed": "1.2.1-2",
+      "cve": "CVE-2020-27748",
+      "upstream_fix": null,
+      "source": "https://security-tracker.debian.org/tracker/CVE-2020-27748",
+      "status": "OPEN_CONFLICT_OR_APPLICABILITY",
+      "basis": "Debian lists same package version vulnerable despite listing candidate patch commits. Verify actual patches and app mailto invocation before decision.",
+      "disposition": "NO_DIRECT_MAILTO_CALL_REPORTED_DOWNSTREAM_OPEN"
+    }
+  ],
+  "qt": {
+    "status": "OWNER_BASELINE_PENDING",
+    "proposed": "Actual loaded Qt 6.12.1 or later supported patched release, or documented equivalent fixes; fully updated supported distribution, no partial upgrade",
+    "ci_qt": "6.12.1-1.1",
+    "ci_pyside6": "6.12.0-4.1",
+    "local_qt": "6.12.0",
+    "advisories": [
+      "https://www.qt.io/blog/security-issue-cve-2026-116337",
+      "https://www.qt.io/blog/security-advisory-cve-2026-123706-qt"
+    ],
+    "limit": "Binding version is not loaded Qt version; verify actual runtime in physical acceptance."
+  },
+  "umu": {
+    "status": "SYSTEM_ONLY_CONDITIONAL",
+    "observed": "1.4.3-1; urllib3 2.8.0 no OSV matches in scoped query",
+    "managed": "PAUSED",
+    "limit": "Not whole-runtime clearance; no automatic fallback."
+  },
+  "proton": {
+    "status": "OPEN_EXTERNAL_PAYLOAD",
+    "limit": "Official acquisition, checksum and Windows PE execution reported by Codex; not complete native/PE inventory security clearance. Steam Linux Runtime also open."
+  },
+  "remaining": [
+    "Target distribution patch correspondence and runtime closure",
+    "Owner Qt baseline approval and actual loaded Qt verification",
+    "External runtime security dispositions",
+    "Physical GPU/MSI acceptance",
+    "Source and notices",
+    "Production signing and publication authorization"
+  ]
+}

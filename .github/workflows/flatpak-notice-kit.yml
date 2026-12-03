@@ -1,0 +1,59 @@
+name: GU-040 Flatpak private notice evidence kit
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/flatpak-notice-kit.yml'
+      - 'packaging/release-evidence/flatpak-notice-kit.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  assemble:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Assemble original notice evidence and verify checksums
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-flatpak-notice-kit.XXXXXXXX")
+          echo "GU_FLATPAK_NOTICE_KIT=$work" >> "$GITHUB_ENV"
+          fetch_report() {
+            local id=$1 digest=$2 target=$3
+            mkdir "$work/$target"
+            echo "Fetching evidence $target ($id)"
+            timeout 180 gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$work/$target.zip"
+            printf '%s  %s\n' "$digest" "$work/$target.zip" | sha256sum -c
+            bsdtar -xf "$work/$target.zip" -C "$work/$target" --no-same-owner
+            (cd "$work/$target"; sha256sum -c SHA256SUMS)
+          }
+          fetch_report 15368146186 603e5eb9b185363b80f9f7e6888267492f82b9470a2ea21a5bbec4f709b2f59f qt
+          fetch_report 15418218833 3457613b3e868f1e3a4bab4d07b36aea375cde57f49858279b94ca7262119d06 umu
+          fetch_report 15421271384 e530d992c11cb1cb62bac001119fbd2df30b5b23d6371d087a532f107fb3438f vendored
+          fetch_report 15421718612 cf158dc1e41a2cd8a7a5f14fd7a0dcf0adfa442e38b66357ff2834713d031ede kerberos
+          fetch_report 15423681810 43313e3973b54a27a84bf8581b9c6c13482b83ab35ac03ed2ac6abb35ab9a8da wheels
+          fetch_report 15423942128 feb0d9934f28f8e4eb64f56ba8db5b1c6926224e7ba21030146fa65c66f856a5 runtime
+          fetch_report 15421903619 190162260a599e15bcb94e2804ea7e0cfa25897b4856a554aeaf9ee0879015a3 wheel-lock
+          unset GH_TOKEN
+          python packaging/release-evidence/flatpak-notice-kit.py "$work" "$work/reports" docs/release-evidence/umu-1.4.4
+          (cd "$work/reports"; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS; sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-Flatpak-private-notice-kit
+          path: ${{ env.GU_FLATPAK_NOTICE_KIT }}/reports/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_FLATPAK_NOTICE_KIT:-}" in
+            "$RUNNER_TEMP"/gu-flatpak-notice-kit.*) rm -rf -- "$GU_FLATPAK_NOTICE_KIT" ;;
+          esac

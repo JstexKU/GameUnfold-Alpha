@@ -1,0 +1,86 @@
+name: GU-040 AppImage runtime dependency notices
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/appimage-runtime-dependency-notices.yml'
+      - 'packaging/release-evidence/appimage-runtime-dependency-notices.py'
+permissions:
+  contents: read
+jobs:
+  notices:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Obtain exact upstream archive candidates without executing source
+        shell: bash
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-runtime-dep-notices.XXXXXXXX")
+          echo "GU_RUNTIME_DEP_NOTICES=$work" >> "$GITHUB_ENV"
+          mkdir "$work/input" "$work/reports"
+          cache="$HOME/.cache/gameunfold-ci/runtime-source-notices"
+          mkdir -p "$cache"
+          exec 9>"$cache/lock"
+          flock -w 60 9
+          fetch() {
+            local name=$1 hash=$2
+            shift 2
+            local file="$cache/$hash-$name" url attempt part
+            if [[ ! -f "$file" ]] || ! printf '%s  %s\n' "$hash" "$file" | sha256sum -c; then
+              for url in "$@"; do
+                echo "Trying $url"
+                # Do not mix partial bytes from different sources.
+                part="$work/input/$name.part"
+                rm -f "$part"
+                for attempt in 1 2 3; do
+                  echo "Attempt $attempt (resume same source if possible)"
+                  if curl --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 12 --speed-limit 256 --speed-time 25 --max-time 90 --continue-at - --progress-bar --output "$part" "$url"; then
+                    if printf '%s  %s\n' "$hash" "$part" | sha256sum -c; then
+                      cp "$part" "$file.part"
+                      mv -f "$file.part" "$file"
+                      printf '%s %s\n' "$name" "$url" >> "$work/reports/download-sources.txt"
+                      break 2
+                    fi
+                    echo "Digest mismatch; discarding partial archive"
+                    rm -f "$part"
+                    break
+                  else
+                    code=$?
+                    if [[ "$code" == 33 || "$code" == 22 || "$code" == 36 ]]; then
+                      rm -f "$part"
+                      break
+                    fi
+                  fi
+                done
+              done
+              if [[ ! -f "$file" ]] || ! printf '%s  %s\n' "$hash" "$file" | sha256sum -c; then
+                echo "No verified source available for $name" >&2
+                return 1
+              fi
+            fi
+            cp "$file" "$work/input/$name"
+            printf '%s  %s\n' "$hash" "$work/input/$name" | sha256sum -c
+          }
+          fetch fuse-3.15.0.tar.xz 70589cfd5e1cff7ccd6ac91c86c01be340b227285c5e200baa284e401eea2ca0 https://mirror.metanet.ch/BLFS/conglomeration/fuse/fuse-3.15.0.tar.xz https://source.ipfire.org/source-2.x/fuse-3.15.0.tar.xz https://github.com/libfuse/libfuse/releases/download/fuse-3.15.0/fuse-3.15.0.tar.xz
+          fetch squashfuse-0.5.2.tar.gz db0238c5981dabbd80ee09ae15387f390091668ca060a7bc38047912491443d3 https://codeload.github.com/vasi/squashfuse/tar.gz/0.5.2 https://github.com/vasi/squashfuse/archive/0.5.2.tar.gz
+          flock -u 9
+          python packaging/release-evidence/appimage-runtime-dependency-notices.py "$work/input" "$work/reports"
+          (cd "$work/reports"; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS; sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-AppImage-runtime-dependency-notices
+          path: ${{ env.GU_RUNTIME_DEP_NOTICES }}/reports/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_RUNTIME_DEP_NOTICES:-}" in
+            "$RUNNER_TEMP"/gu-runtime-dep-notices.*) rm -rf -- "$GU_RUNTIME_DEP_NOTICES" ;;
+          esac

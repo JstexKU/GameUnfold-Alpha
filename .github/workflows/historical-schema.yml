@@ -1,0 +1,66 @@
+name: GU-039 historical SQLite migration
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - 'packaging/acceptance/historical-schema.py'
+      - '.github/workflows/historical-schema.yml'
+permissions:
+  contents: read
+concurrency:
+  group: historical-schema-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  migration:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check actual historical schemas and transactional recovery
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          work=$(mktemp -d "$RUNNER_TEMP/gameunfold-schema.XXXXXXXX")
+          echo "GU_SCHEMA_WORK=$work" >> "$GITHUB_ENV"
+          mkdir "$work/fixtures"
+          revisions=(f2b793f0801a081b5162debeaa1e3b10febebe3a a3a8a3a96bfa4e14edb63a767e5d4739c1588723 5bccfbdf5d97874458bd6f5c9b8a7f196021f941)
+          for i in 1 2 3; do
+            revision=${revisions[i-1]}
+            git merge-base --is-ancestor "$revision" HEAD
+            git show "$revision:src/gameunfold/storage/database.py" > "$work/fixtures/schema-$i.py"
+            printf 'Schema %s revision %s\n' "$i" "$revision"
+          done
+          (cd "$work/fixtures"; sha256sum schema-*.py > SHA256SUMS; sha256sum -c SHA256SUMS)
+          python -m venv "$work/venv"
+          py="$work/venv/bin/python"
+          bash scripts/ci-python-dependencies.sh "$py"
+          "$work/venv/bin/ruff" check packaging/acceptance/historical-schema.py
+          "$py" -I -B packaging/acceptance/historical-schema.py "$work/fixtures" | tee "$work/report.txt"
+          grep -Fx 'PASS: historical schema migration and recovery acceptance' "$work/report.txt"
+      - name: Collect evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-historical-schema
+          path: |
+            ${{ env.GU_SCHEMA_WORK }}/report.txt
+            ${{ env.GU_SCHEMA_WORK }}/fixtures/SHA256SUMS
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Clean job fixture
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_SCHEMA_WORK:-}" in
+            "$RUNNER_TEMP"/gameunfold-schema.*)
+              if [ -d "$GU_SCHEMA_WORK" ] && [ ! -L "$GU_SCHEMA_WORK" ] &&
+                 [ "$(dirname -- "$GU_SCHEMA_WORK")" = "$RUNNER_TEMP" ]; then
+                rm -rf -- "$GU_SCHEMA_WORK"
+              fi
+              ;;
+          esac

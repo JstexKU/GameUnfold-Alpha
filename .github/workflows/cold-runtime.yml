@@ -1,0 +1,71 @@
+name: GU-039 cold Runtime interruption
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - 'packaging/acceptance/cold-runtime.py'
+      - '.github/workflows/cold-runtime.yml'
+permissions:
+  contents: read
+concurrency:
+  group: cold-runtime-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  interruption:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Prepare isolated verified fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          for tool in python3 bwrap x86_64-w64-mingw32-gcc xvfb-run xauth flock; do command -v "$tool"; done
+          work=$(mktemp -d "$RUNNER_TEMP/gameunfold-cold-runtime.XXXXXXXX")
+          echo "GU_COLD_WORK=$work" >> "$GITHUB_ENV"
+          python3 -m venv "$work/venv"
+          bash scripts/ci-python-dependencies.sh "$work/venv/bin/python"
+          mkdir -m 700 "$work/state" "$work/proton" "$work/game"
+          x86_64-w64-mingw32-gcc -std=c11 -Os -Wall -Wextra -Werror -static \
+            -o "$work/game/Demo.exe" tests/managed-umu-game.c
+          "$work/venv/bin/ruff" check packaging/acceptance/cold-runtime.py
+          cache="$HOME/.cache/gameunfold-ci/flatpak-25.08"
+          mkdir -p "$cache"
+          exec 9>"$cache/lock"
+          flock -w 900 9
+          bash packaging/flatpak/prepare-proton.sh "$cache/proton-archives" "$work/proton"
+      - name: Interrupt actual upstream transfer and retry
+        shell: bash
+        timeout-minutes: 40
+        run: |
+          set -euo pipefail
+          work="$GU_COLD_WORK"
+          xvfb-run -a env QT_QPA_PLATFORM=xcb "$work/venv/bin/python" \
+            packaging/acceptance/cold-runtime.py "$work/state" \
+            "$work/proton/GE-Proton11-14-x86_64" "$work/game/Demo.exe" \
+            2>&1 | tee "$work/interruption-report.txt"
+      - name: Collect interruption evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-cold-runtime-interruption
+          path: |
+            ${{ env.GU_COLD_WORK }}/interruption-report.txt
+            ${{ env.GU_COLD_WORK }}/state/*.log
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Clean job-owned directory
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_COLD_WORK:-}" in
+            "$RUNNER_TEMP"/gameunfold-cold-runtime.*)
+              if [ -d "$GU_COLD_WORK" ] && [ ! -L "$GU_COLD_WORK" ] && [ "$(dirname -- "$GU_COLD_WORK")" = "$RUNNER_TEMP" ]; then
+                rm -rf -- "$GU_COLD_WORK"
+              fi
+              ;;
+          esac

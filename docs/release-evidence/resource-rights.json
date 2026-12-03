@@ -1,0 +1,24 @@
+{
+  "revision": "fb10728279e8536b4ad3d1df97fff938aa4c45f5",
+  "upstream": "https://github.com/libarchive/libarchive/tree/v3.8.2/libarchive/test",
+  "fixture_git_blob_sha1": {
+    "test_read_format_rar5_multiple_files.rar.uu": "26ededc9b454237150fbd5fa7cc240130fd03a0c",
+    "test_read_format_rar5_multiple_files_solid.rar.uu": "8ba78774dc48578ce8104ab380e73019d46ffcc2",
+    "test_rar_multivolume_single_file.part1.rar.uu": "b2afdf152a484e6214dd6d818272d9859ddefc5f",
+    "test_rar_multivolume_single_file.part2.rar.uu": "615698bdefb317abfd6ba4c7d0d1bb28de9388dc",
+    "test_rar_multivolume_single_file.part3.rar.uu": "63c984782e1de7826f308b94a773d03583d5e54c"
+  },
+  "resources": {
+    "src/gameunfold/assets/compact.svg": "79098e1d73ac41b4f5acf8421247b4ee04f118ec",
+    "src/gameunfold/assets/gameunfold.svg": "3f5236718830b428b71aea3b237788c01229c270",
+    "tests/fixtures/launch_failure.log": "453b1d5ded6511ed492a0f8bebacdab128174387",
+    "tests/fixtures/libarchive/NOTICE.txt": "38694904e92971e80e7cb9923dc9219bd2321e5e",
+    "tests/fixtures/libarchive/rar-fixtures.json": "8360fe41f42c851cbc94821d68f057079897b185"
+  },
+  "limits": [
+    "Five uuencoded fixture contents compared exactly against upstream v3.8.2 via GitHub contents API",
+    "Git blob hashes identify bytes, not authorship or license grants",
+    "Logo rights and contributor rights remain OPEN; contributors endpoint unavailable through connector",
+    "Existing NOTICE retained; per-fixture licensing applicability remains OPEN"
+  ]
+}

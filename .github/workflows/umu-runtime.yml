@@ -1,0 +1,83 @@
+name: Native UMU runtime lifecycle
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - 'packaging/runtime/**'
+      - '.github/workflows/umu-runtime.yml'
+permissions:
+  contents: read
+concurrency:
+  group: native-umu-lifecycle-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  offline-recovery:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Prepare isolated runtime fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          for tool in python3 bwrap x86_64-w64-mingw32-gcc xvfb-run xauth flock; do command -v "$tool"; done
+          work=$(mktemp -d "$RUNNER_TEMP/gameunfold-runtime.XXXXXXXX")
+          echo "GU_RUNTIME_WORK=$work" >> "$GITHUB_ENV"
+          python3 -m venv "$work/venv"
+          bash scripts/ci-python-dependencies.sh "$work/venv/bin/python"
+          mkdir -m 700 "$work/state" "$work/proton" "$work/game" "$work/slow"
+          x86_64-w64-mingw32-gcc -std=c11 -Os -Wall -Wextra -Werror -static \
+            -o "$work/game/Demo.exe" tests/managed-umu-game.c
+          x86_64-w64-mingw32-gcc -std=c11 -Os -Wall -Wextra -Werror -static \
+            -o "$work/slow/Slow.exe" packaging/runtime/cancel-fixture.c
+          cache="$HOME/.cache/gameunfold-ci/flatpak-25.08"
+          mkdir -p "$cache"
+          exec 9>"$cache/lock"
+          flock -w 900 9
+          bash packaging/flatpak/prepare-proton.sh "$cache/proton-archives" "$work/proton"
+      - name: Real cold installation and Windows launch
+        shell: bash
+        timeout-minutes: 30
+        run: |
+          set -euo pipefail
+          work="$GU_RUNTIME_WORK"
+          xvfb-run -a env QT_QPA_PLATFORM=xcb "$work/venv/bin/python" \
+            packaging/runtime/native-lifecycle.py online "$work/state" \
+            "$work/proton/GE-Proton11-14-x86_64" "$work/game/Demo.exe" "$work/slow/Slow.exe"
+      - name: Real offline launch, cancel and recover
+        shell: bash
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          work="$GU_RUNTIME_WORK"
+          # An outer network namespace applies to the actual UMU/Proton descendants.
+          # Leave the PID namespace to the production cancellation mode and upstream runtime.
+          xvfb-run -a env QT_QPA_PLATFORM=xcb bwrap --unshare-net --die-with-parent \
+            --dev-bind / / --proc /proc -- "$work/venv/bin/python" \
+            packaging/runtime/native-lifecycle.py offline "$work/state" \
+            "$work/proton/GE-Proton11-14-x86_64" "$work/game/Demo.exe" "$work/slow/Slow.exe"
+      - name: Collect lifecycle logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-native-runtime-lifecycle
+          path: |
+            ${{ env.GU_RUNTIME_WORK }}/state/*.log
+            ${{ env.GU_RUNTIME_WORK }}/state/runtime-evidence.json
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Clean job-owned directory
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_RUNTIME_WORK:-}" in
+            "$RUNNER_TEMP"/gameunfold-runtime.*)
+              if [ -d "$GU_RUNTIME_WORK" ] && [ ! -L "$GU_RUNTIME_WORK" ] && [ "$(dirname -- "$GU_RUNTIME_WORK")" = "$RUNNER_TEMP" ]; then
+                rm -rf -- "$GU_RUNTIME_WORK"
+              fi
+              ;;
+          esac

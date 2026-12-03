@@ -1,0 +1,52 @@
+name: GU-040 Flatpak external runtime review
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/flatpak-runtime-review.yml'
+      - 'packaging/release-evidence/flatpak-runtime-review.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  evidence:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Reconcile historical runtime observations and application evidence
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-flatpak-runtime.XXXXXXXX")
+          echo "GU_FLATPAK_RUNTIME=$work" >> "$GITHUB_ENV"
+          mkdir "$work/input" "$work/reports"
+          timeout 120 gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15362906285/zip" > "$work/native.zip"
+          printf '%s  %s\n' 909423eb89c6e84d576b6fb9bf102ba2cf09149e779736b720b4fdb21bfb70ac "$work/native.zip" | sha256sum -c
+          bsdtar -xf "$work/native.zip" -C "$work/input" --no-same-owner
+          mkdir "$work/wheels"
+          timeout 120 gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15423681810/zip" > "$work/wheels.zip"
+          printf '%s  %s\n' 43313e3973b54a27a84bf8581b9c6c13482b83ab35ac03ed2ac6abb35ab9a8da "$work/wheels.zip" | sha256sum -c
+          bsdtar -xf "$work/wheels.zip" -C "$work/wheels" --no-same-owner
+          (cd "$work/wheels"; sha256sum -c SHA256SUMS)
+          unset GH_TOKEN
+          python packaging/release-evidence/flatpak-runtime-review.py docs/release-evidence/flatpak-runtime-observations.json "$work/input/inventory.json" "$work/wheels/flatpak-wheel-notices.json" "$work/reports"
+          (cd "$work/reports"; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS; sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-Flatpak-runtime-review
+          path: ${{ env.GU_FLATPAK_RUNTIME }}/reports/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_FLATPAK_RUNTIME:-}" in
+            "$RUNNER_TEMP"/gu-flatpak-runtime.*) rm -rf -- "$GU_FLATPAK_RUNTIME" ;;
+          esac

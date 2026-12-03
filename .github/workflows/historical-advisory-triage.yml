@@ -1,0 +1,67 @@
+name: GU-040 historical advisory detail and version triage
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/historical-advisory-triage.yml'
+      - 'packaging/release-evidence/historical-advisory-triage.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  triage:
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [ubuntu, python, arch]
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Fetch pinned advisory query evidence
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCOPE: ${{ matrix.scope }}
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-advisory-triage.XXXXXXXX")
+          echo "GU_ADVISORY_TRIAGE=$work" >> "$GITHUB_ENV"
+          mkdir "$work/input" "$work/reports"
+          case "$SCOPE" in
+            ubuntu) id=15470537008; digest=63fb92f718a371794f87284eed3007135ee6f5e4e673a7985d57893793ecad46 ;;
+            python) id=15471171300; digest=613476dc81c257f386a970e8e6bd087d5aa5eb34053f7683905c8fa7e006f404 ;;
+            arch) id=15471895124; digest=018c370a9d056d4eb960554b9cebd948c4c5e3257d8b061a3c0d29809a2f14bd ;;
+            *) exit 1 ;;
+          esac
+          timeout 180 gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$work/input.zip"
+          printf '%s  %s\n' "$digest" "$work/input.zip" | sha256sum -c
+          bsdtar -xf "$work/input.zip" -C "$work/input" --no-same-owner
+          (cd "$work/input"; sha256sum -c SHA256SUMS)
+      - name: Retrieve exact advisory records and compare Arch fixed versions
+        shell: bash
+        env:
+          SCOPE: ${{ matrix.scope }}
+        run: |
+          set -euo pipefail
+          rc=0
+          python packaging/release-evidence/historical-advisory-triage.py "$GU_ADVISORY_TRIAGE" "$SCOPE" || rc=$?
+          (cd "$GU_ADVISORY_TRIAGE/reports"; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS; sha256sum -c SHA256SUMS)
+          exit "$rc"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && env.GU_ADVISORY_TRIAGE != ''
+        with:
+          name: GameUnfold-advisory-triage-${{ matrix.scope }}
+          path: ${{ env.GU_ADVISORY_TRIAGE }}/reports/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_ADVISORY_TRIAGE:-}" in
+            "$RUNNER_TEMP"/gu-advisory-triage.*) rm -rf -- "$GU_ADVISORY_TRIAGE" ;;
+          esac

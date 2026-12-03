@@ -1,0 +1,72 @@
+name: GU-040 historical dependency security review
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/historical-security-review.yml'
+      - 'packaging/release-evidence/historical-security-review.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [ubuntu, python, arch]
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Fetch pinned identity evidence
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCOPE: ${{ matrix.scope }}
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-security-review.XXXXXXXX")
+          echo "GU_SECURITY_REVIEW=$work" >> "$GITHUB_ENV"
+          mkdir "$work/input" "$work/reports"
+          fetch_report() {
+            local id=$1 digest=$2 target=$3
+            mkdir "$work/input/$target"
+            timeout 180 gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$work/$target.zip"
+            printf '%s  %s\n' "$digest" "$work/$target.zip" | sha256sum -c
+            bsdtar -xf "$work/$target.zip" -C "$work/input/$target" --no-same-owner
+            (cd "$work/input/$target"; sha256sum -c SHA256SUMS)
+          }
+          case "$SCOPE" in
+            ubuntu) fetch_report 15460502026 ff64f9ade0deb628ed1bb236a92d678ec8b9b1f723ebbad13542af921f706a94 ubuntu ;;
+            python)
+              fetch_report 15421271384 e530d992c11cb1cb62bac001119fbd2df30b5b23d6371d087a532f107fb3438f umu
+              fetch_report 15421903619 190162260a599e15bcb94e2804ea7e0cfa25897b4856a554aeaf9ee0879015a3 wheels ;;
+            arch) fetch_report 15467069042 401e561a9f0646eb98db7ef40d87d3c1b617e6d75e701d6e15fb20d9f146932c arch ;;
+          esac
+      - name: Query advisory sources without installing packages
+        shell: bash
+        env:
+          SCOPE: ${{ matrix.scope }}
+        run: |
+          set -euo pipefail
+          rc=0
+          python packaging/release-evidence/historical-security-review.py "$GU_SECURITY_REVIEW" "$SCOPE" || rc=$?
+          (cd "$GU_SECURITY_REVIEW/reports"; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS; sha256sum -c SHA256SUMS)
+          exit "$rc"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && env.GU_SECURITY_REVIEW != ''
+        with:
+          name: GameUnfold-security-review-${{ matrix.scope }}
+          path: ${{ env.GU_SECURITY_REVIEW }}/reports/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_SECURITY_REVIEW:-}" in
+            "$RUNNER_TEMP"/gu-security-review.*) rm -rf -- "$GU_SECURITY_REVIEW" ;;
+          esac

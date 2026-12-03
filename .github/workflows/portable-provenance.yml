@@ -1,0 +1,60 @@
+name: GU-040 portable provenance
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - 'packaging/release-evidence/portable-provenance.py'
+      - 'packaging/release-evidence/portable-inventory.sh'
+      - '.github/workflows/portable-provenance.yml'
+permissions:
+  contents: read
+concurrency:
+  group: portable-provenance-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  inventory:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [appimage, flatpak]
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 45
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Inventory actual portable package
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          work=$(mktemp -d "$RUNNER_TEMP/gameunfold-portable-inventory.XXXXXXXX")
+          echo "GU_PORTABLE_INVENTORY=$work" >> "$GITHUB_ENV"
+          bash -n packaging/release-evidence/portable-inventory.sh
+          bash packaging/release-evidence/portable-inventory.sh "$TARGET" "$work" "$PWD"
+      - name: Retain reports only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-provenance-${{ matrix.target }}
+          path: ${{ env.GU_PORTABLE_INVENTORY }}/reports/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Clean job-owned fixture
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_PORTABLE_INVENTORY:-}" in
+            "$RUNNER_TEMP"/gameunfold-portable-inventory.*)
+              if [ -d "$GU_PORTABLE_INVENTORY" ] && [ ! -L "$GU_PORTABLE_INVENTORY" ] &&
+                 [ "$(dirname -- "$GU_PORTABLE_INVENTORY")" = "$RUNNER_TEMP" ]; then
+                if [[ "$TARGET" = appimage ]]; then podman unshare rm -rf -- "$GU_PORTABLE_INVENTORY"
+                else rm -rf -- "$GU_PORTABLE_INVENTORY"; fi
+              fi
+              ;;
+          esac

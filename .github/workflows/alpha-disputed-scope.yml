@@ -1,0 +1,44 @@
+name: GU-044 disputed CVE callsite scope
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/alpha-disputed-scope.yml'
+      - 'packaging/release-evidence/alpha-disputed-scope.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Inspect exact candidate callsites and host package ownership
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONPATH: scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-alpha-disputed.XXXXXXXX")
+          echo "GU_ALPHA_DISPUTED=$work" >> "$GITHUB_ENV"
+          mkdir "$work/reports"
+          python packaging/release-evidence/alpha-disputed-scope.py "$work/reports/disputed-scope.json"
+          (cd "$work/reports"; sha256sum disputed-scope.json > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-Alpha-disputed-scope
+          path: ${{ env.GU_ALPHA_DISPUTED }}/reports/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_ALPHA_DISPUTED:-}" in
+            "$RUNNER_TEMP"/gu-alpha-disputed.*) rm -rf -- "$GU_ALPHA_DISPUTED" ;;
+          esac

@@ -1,0 +1,185 @@
+name: Arch package build
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - 'packaging/arch/PKGBUILD.in'
+      - 'packaging/arch/INSTALL.md'
+      - 'packaging/linux/**'
+      - 'packaging/flatpak/prepare-proton.sh'
+      - 'packaging/flatpak/launch-fixture.nsi'
+      - 'src/gameunfold/**'
+      - 'scripts/prepare_arch_package.py'
+      - 'scripts/validate_arch_package.py'
+      - 'scripts/test_arch_lifecycle.py'
+      - 'tests/managed_umu_smoke.py'
+      - 'tests/managed_umu_runtime.py'
+      - 'tests/managed-umu-installer.wxs'
+      - 'tests/managed-umu-game.c'
+      - 'scripts/finalize_arch_artifact.py'
+      - '.github/workflows/arch-package.yml'
+      - 'pyproject.toml'
+permissions:
+  contents: read
+concurrency:
+  group: arch-package-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 60
+    env:
+      QT_QPA_PLATFORM: offscreen
+      LC_ALL: C.UTF-8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify native alpha upgrade ordering
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(vercmp 0.0.30-1 0.1.0a1-1)" = -1
+          test "$(vercmp 0.1.0a1-1 0.1.0a2-1)" = -1
+          test "$(vercmp 0.1.0a2-1 0.1.0-1)" = -1
+          test "$(vercmp 0.1.0a1-1 0.1.0a1-2)" = -1
+      - name: Prepare exact source archive and check native prerequisites
+        shell: bash
+        run: |
+          work=$(mktemp -d "$RUNNER_TEMP/gameunfold-arch.XXXXXXXX")
+          echo "GU_ARCH_WORK=$work" >> "$GITHUB_ENV"
+          mkdir -p "$work/home" "$work/artifacts"
+          /usr/bin/python scripts/prepare_arch_package.py "$work/source"
+          cd "$work/source"
+          bash -n PKGBUILD
+          # Report missing tools without installing packages or invoking sudo.
+          missing=0
+          for tool in makepkg pacman fakeroot bsdtar desktop-file-validate zstd bwrap; do
+            if ! command -v "$tool"; then
+              echo "::error::Missing native build tool: $tool"
+              missing=1
+            fi
+          done
+          test "$missing" -eq 0
+          HOME="$work/home" makepkg --printsrcinfo > "$work/artifacts/SRCINFO"
+          mapfile -t requirements < <(sed -nE 's/^[[:space:]]*(depends|makedepends) = (.*)$/\2/p' "$work/artifacts/SRCINFO")
+          test "${#requirements[@]}" -gt 0
+          if ! pacman -T "${requirements[@]}"; then
+            echo "::error::Native package dependencies are missing. No host changes were made."
+            exit 1
+          fi
+      - name: Build with native makepkg (no install or dependency changes)
+        shell: bash
+        run: |
+          work="$GU_ARCH_WORK"
+          cp /etc/makepkg.conf "$work/makepkg.conf"
+          printf '\nPKGEXT=%s\n' "'.pkg.tar.zst'" >> "$work/makepkg.conf"
+          export HOME="$work/home"
+          export XDG_CONFIG_HOME="$work/home/.config"
+          export XDG_CACHE_HOME="$work/home/.cache"
+          export XDG_DATA_HOME="$work/home/.local/share"
+          export XDG_STATE_HOME="$work/home/.local/state"
+          export PKGDEST="$work/artifacts"
+          export SRCDEST="$work/source"
+          export BUILDDIR="$work/build"
+          export PIP_NO_INDEX=1
+          mkdir -p "$BUILDDIR"
+          cd "$work/source"
+          makepkg --config "$work/makepkg.conf" --noconfirm --nosign --cleanbuild
+          cp source-revision.txt "$work/artifacts/"
+      - name: Inspect package and import staged application
+        shell: bash
+        run: |
+          work="$GU_ARCH_WORK"
+          export HOME="$work/home"
+          export XDG_CONFIG_HOME="$work/home/.config"
+          export XDG_CACHE_HOME="$work/home/.cache"
+          export XDG_DATA_HOME="$work/home/.local/share"
+          export XDG_STATE_HOME="$work/home/.local/state"
+          version=$(/usr/bin/python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          package="$work/artifacts/gameunfold-$version-1-x86_64.pkg.tar.zst"
+          test -f "$package"
+          pacman -Qip "$package" | tee "$work/artifacts/package-info.txt"
+          pacman -Qlp "$package" | tee "$work/artifacts/package-files.txt"
+          /usr/bin/python scripts/validate_arch_package.py "$package" "$version"
+          loaded_qt=$(/usr/bin/python -c 'from PySide6.QtCore import qVersion; print(qVersion())')
+          echo "Loaded system Qt: $loaded_qt"
+          test "$(vercmp "$loaded_qt" 6.12.1)" -ge 0
+      - name: Prepare isolated system UMU runtime fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          for tool in xvfb-run xauth Xvfb makensis wixl x86_64-w64-mingw32-gcc curl flock; do
+            command -v "$tool"
+          done
+          work="$GU_ARCH_WORK/umu-runtime"
+          mkdir -m 700 "$work" "$work/gui" "$work/home-root" "$work/game" "$work/proton"
+          cp packaging/flatpak/launch-fixture.nsi "$work/game/"
+          (cd "$work/game" && makensis launch-fixture.nsi)
+          test -s "$work/game/launch-fixture.exe"
+          mkdir -m 700 "$work/msi" "$work/msi-build"
+          cp tests/managed-umu-installer.wxs "$work/msi-build/"
+          x86_64-w64-mingw32-gcc -std=c11 -Os -Wall -Wextra -Werror -static \
+            -o "$work/msi-build/Demo.exe" tests/managed-umu-game.c
+          printf '%s' GU_MSI_PAYLOAD_OK > "$work/msi-build/installed.txt"
+          (cd "$work/msi-build" && wixl -o "$work/msi/fixture.msi" managed-umu-installer.wxs)
+          cache="$HOME/.cache/gameunfold-ci/flatpak-25.08"
+          mkdir -p "$cache"
+          exec 9>"$cache/lock"
+          flock -w 900 9
+          bash packaging/flatpak/prepare-proton.sh "$cache/proton-archives" "$work/proton"
+      - name: Exercise isolated pacman install, UMU security pause, system launch and lifecycle
+        shell: bash
+        run: |
+          work="$GU_ARCH_WORK"
+          export HOME="$work/home"
+          export XDG_CONFIG_HOME="$work/home/.config"
+          export XDG_CACHE_HOME="$work/home/.cache"
+          export XDG_DATA_HOME="$work/home/.local/share"
+          export XDG_STATE_HOME="$work/home/.local/state"
+          export SRCDEST="$work/source"
+          export BUILDDIR="$work/upgrade-build"
+          export PKGDEST="$work/upgrade"
+          export PIP_NO_INDEX=1
+          mkdir -p "$PKGDEST" "$BUILDDIR"
+          version=$(/usr/bin/python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          script="$PWD/scripts/test_arch_lifecycle.py"
+          cd "$work/source"
+          # Fixture only: same application source, higher package release.
+          sed -i 's/^pkgrel=1$/pkgrel=2/' PKGBUILD
+          grep -qx 'pkgrel=2' PKGBUILD
+          makepkg --config "$work/makepkg.conf" --noconfirm --nosign --cleanbuild
+          /usr/bin/python "$script" "$work/artifacts/gameunfold-$version-1-x86_64.pkg.tar.zst" \
+            "$work/upgrade/gameunfold-$version-2-x86_64.pkg.tar.zst" "$version" \
+            --managed-umu-work "$work/umu-runtime" \
+            | tee "$work/artifacts/lifecycle.txt"
+          grep -Fx 'PASS: Arch installed package UMU security pause, system GUI selection and Windows execution.' \
+            "$work/artifacts/lifecycle.txt"
+          grep -Fx 'PASS: Arch installed package MSI execution and adopted PE relaunch.' "$work/artifacts/lifecycle.txt"
+      - name: Finalize and verify complete development artifact
+        shell: bash
+        run: |
+          version=$(/usr/bin/python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          revision=$(git rev-parse HEAD)
+          cp packaging/arch/INSTALL.md "$GU_ARCH_WORK/artifacts/INSTALL.md"
+          /usr/bin/python scripts/finalize_arch_artifact.py "$GU_ARCH_WORK/artifacts" "$version" "$revision"
+          cd "$GU_ARCH_WORK/artifacts"
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-Arch-development-package
+          path: ${{ env.GU_ARCH_WORK }}/artifacts/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Clean job-local temporary files
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          case "${GU_ARCH_WORK:-}" in
+            "$RUNNER_TEMP"/gameunfold-arch.*)
+              if [ -d "$GU_ARCH_WORK" ] && [ ! -L "$GU_ARCH_WORK" ] && [ "$(dirname -- "$GU_ARCH_WORK")" = "$RUNNER_TEMP" ]; then
+                rm -rf -- "$GU_ARCH_WORK"
+              fi
+              ;;
+          esac

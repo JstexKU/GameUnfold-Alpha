@@ -1,0 +1,130 @@
+name: Fedora RPM development build
+on:
+  workflow_dispatch:
+    inputs:
+      cold_cache:
+        description: Build with an isolated empty dependency cache
+        type: boolean
+        default: false
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/rpm-packaging.yml'
+      - 'packaging/rpm/**'
+      - 'packaging/qt-audit/prepare-native-project.py'
+      - 'packaging/qt-audit/wheel-scope.py'
+      - 'tests/managed_umu_smoke.py'
+      - 'tests/managed_umu_runtime.py'
+      - 'packaging/flatpak/prepare-proton.sh'
+      - 'packaging/flatpak/launch-fixture.nsi'
+permissions:
+  contents: read
+concurrency:
+  group: rpm-packaging-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  rpm-build:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Build RPM in cached Fedora 44 container
+        shell: bash
+        run: |
+          set -euo pipefail
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          test "$(podman info --format '{{.Host.Security.Rootless}}')" = true
+          image=dockerhub.timeweb.cloud/library/fedora:44
+          podman image exists "$image"
+          podman image inspect --format '{{.Id}} {{.Digest}} {{.RepoDigests}}' "$image"
+          work=$(mktemp -d "$RUNNER_TEMP/gameunfold-rpm.XXXXXXXX")
+          echo "GU_RPM_WORK=$work" >> "$GITHUB_ENV"
+          mkdir "$work/artifacts" "$work/upgrade"
+          cache="$HOME/.cache/gameunfold-ci/fedora-44"
+          if [[ "${{ inputs.cold_cache }}" == true ]]; then cache="$work/cold-cache"; fi
+          (umask 077; mkdir -p "$cache/dnf" "$cache/pip")
+          echo "GU_DEP_CACHE=$cache" >> "$GITHUB_ENV"
+          exec 9>"$cache/lock"
+          flock 9
+          podman unshare chown 65534:65534 "$cache/pip"
+          podman unshare chmod 700 "$cache/pip"
+          echo "Dependency cache: $cache"
+          podman unshare du -sh "$cache/dnf" "$cache/pip"
+          revision=$(git rev-parse HEAD)
+          git archive "$revision" > "$work/source.tar"
+          git show "$revision:packaging/rpm/build.sh" > "$work/build.sh"
+          chmod 755 "$work"
+          chmod 644 "$work/source.tar" "$work/build.sh"
+          podman run --rm --pull=never --security-opt=no-new-privileges -v "$cache/dnf:/var/cache/libdnf5:rw" -v "$cache/pip:/pip-cache:rw" -v "$work:/work:rw" "$image" bash -ec '
+            . /etc/os-release
+            test "$ID" = fedora
+            test "$VERSION_ID" = 44
+            dnf --setopt=keepcache=True install -y rpm-build python3 python3-pip ca-certificates util-linux tar binutils
+            echo "Build dependencies installed; checking unprivileged build access"
+            id nobody
+            ls -ld /work /work/source.tar /work/build.sh /pip-cache
+            chmod 777 /work/artifacts /work/upgrade
+            runuser -u nobody -- env HOME=/tmp PIP_CACHE_DIR=/pip-cache bash -x /work/build.sh /work/artifacts /work/source.tar "$1" /work/upgrade
+          ' bash "$revision"
+          printf '%s\n' "$revision" > "$work/artifacts/checkout-revision.txt"
+          (cd "$work/artifacts"; sha256sum *.rpm > SHA256SUMS)
+      - name: Prepare verified system UMU acceptance fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$GU_RPM_WORK/probes"
+          mkdir -p "$work/game" "$work/proton"
+          cp packaging/release-evidence/alpha-container-umu-gui.py tests/managed_umu_runtime.py "$work/"
+          cp packaging/flatpak/launch-fixture.nsi "$work/game/"
+          (cd "$work/game" && makensis launch-fixture.nsi)
+          test -s "$work/game/launch-fixture.exe"
+          cache="$HOME/.cache/gameunfold-ci/flatpak-25.08"
+          mkdir -p "$cache"
+          exec 9>"$cache/lock"
+          flock -w 900 9
+          bash packaging/flatpak/prepare-proton.sh "$cache/proton-archives" "$work/proton"
+          chmod 755 "$work" "$work/game" "$work/proton"
+      - name: Verify RPM lifecycle in fresh Fedora container
+        shell: bash
+        run: |
+          set -euo pipefail
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          cache="$GU_DEP_CACHE"
+          exec 9>"$cache/lock"
+          flock 9
+          git show HEAD:packaging/rpm/test-lifecycle.sh > "$GU_RPM_WORK/test-lifecycle.sh"
+          podman run --rm --pull=never --security-opt=no-new-privileges -v "$cache/dnf:/var/cache/libdnf5:rw" -v "$GU_RPM_WORK/upgrade:/upgrade:ro" -v "$GU_RPM_WORK/artifacts:/artifacts:ro" -v "$GU_RPM_WORK/test-lifecycle.sh:/test-lifecycle.sh:ro" -v "$GU_RPM_WORK/probes:/probes:ro" dockerhub.timeweb.cloud/library/fedora:44 bash /test-lifecycle.sh --managed-umu 2>&1 | tee "$GU_RPM_WORK/artifacts/fedora-lifecycle.txt"
+          grep -Fx 'PASS: RPM installed package UMU security pause and explicit system selection.' "$GU_RPM_WORK/artifacts/fedora-lifecycle.txt"
+          grep -Fx 'RPM installation, reinstall, synthetic revision upgrade, removal and recovery passed' "$GU_RPM_WORK/artifacts/fedora-lifecycle.txt"
+      - name: Verify actual RPM payload runtime when container runtime is blocked
+        shell: bash
+        timeout-minutes: 35
+        run: |
+          set -euo pipefail
+          work="$GU_RPM_WORK"
+          report="$work/artifacts/fedora-lifecycle.txt"
+          if grep -Fxq 'PASS: RPM installed package real system UMU Windows execution.' "$report"; then
+            echo "PASS: Fedora container runtime executed; native fallback not required." | tee "$work/artifacts/runtime-acceptance.txt"
+          else
+            grep -Ex 'BLOCKED: Fedora container (nested proc mount|system UMU absent); native RPM payload runtime required\.' "$report"
+            bash packaging/rpm/test-native-payload.sh "$work" 2>&1 | tee "$work/artifacts/runtime-acceptance.txt"
+            grep -Fx 'PASS: actual RPM payload real Windows execution on native runner.' "$work/artifacts/runtime-acceptance.txt"
+            echo "::warning::Fedora runtime remains blocked by the recorded container limitation; native RPM payload passed, not Fedora runtime acceptance."
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-Fedora-development-package
+          path: ${{ env.GU_RPM_WORK }}/artifacts/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Clean temporary build directory
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          case "${GU_RPM_WORK:-}" in
+            "$RUNNER_TEMP"/gameunfold-rpm.*) rm -rf -- "$GU_RPM_WORK" ;;
+          esac

@@ -1,0 +1,67 @@
+name: GU-040 AppImage runtime static dependency evidence
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/appimage-runtime-static-evidence.yml'
+      - 'packaging/release-evidence/appimage-runtime-static-evidence.py'
+permissions:
+  contents: read
+jobs:
+  evidence:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Inspect exact upstream runtime and debug companion without executing them
+        shell: bash
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-runtime-static.XXXXXXXX")
+          echo "GU_RUNTIME_STATIC=$work" >> "$GITHUB_ENV"
+          mkdir "$work/input" "$work/reports"
+          cache="$HOME/.cache/gameunfold-ci/runtime-static-evidence"
+          mkdir -p "$cache"
+          exec 9>"$cache/lock"
+          flock -w 60 9
+          fetch() {
+            local name=$1 hash=$2 file part attempt
+            file="$cache/$hash-$name"
+            part="$work/input/$name.part"
+            if [[ ! -f "$file" ]] || ! printf '%s  %s\n' "$hash" "$file" | sha256sum -c; then
+              for attempt in 1 2 3; do
+                if curl --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 12 --speed-limit 256 --speed-time 25 --max-time 90 --continue-at - --progress-bar --output "$part" "https://github.com/AppImage/type2-runtime/releases/download/20251108/$name"; then
+                  printf '%s  %s\n' "$hash" "$part" | sha256sum -c
+                  cp "$part" "$file.part"
+                  mv -f "$file.part" "$file"
+                  break
+                else
+                  code=$?
+                  if [[ "$code" == 33 || "$code" == 36 ]]; then rm -f "$part"; fi
+                fi
+              done
+            fi
+            printf '%s  %s\n' "$hash" "$file" | sha256sum -c
+            cp "$file" "$work/input/$name"
+          }
+          fetch runtime-x86_64 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+          fetch runtime-x86_64.debug 1f3c4a8439e344d74b61bfd0610b89e8499453791bbc3c5b4ae38c181fe54942
+          flock -u 9
+          python packaging/release-evidence/appimage-runtime-static-evidence.py "$work/input" "$work/reports"
+          (cd "$work/reports"; sha256sum runtime-static-dependencies.json > SHA256SUMS; sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-AppImage-runtime-static-evidence
+          path: ${{ env.GU_RUNTIME_STATIC }}/reports/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_RUNTIME_STATIC:-}" in
+            "$RUNNER_TEMP"/gu-runtime-static.*) rm -rf -- "$GU_RUNTIME_STATIC" ;;
+          esac

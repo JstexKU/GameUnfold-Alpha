@@ -1,0 +1,43 @@
+name: GU-044 observed native runtime dependency scope
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/alpha-runtime-scope.yml'
+      - 'packaging/release-evidence/alpha-runtime-scope.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Resolve observed read-only dependency graph and classify pinned findings
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONPATH: scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-alpha-runtime.XXXXXXXX")
+          echo "GU_ALPHA_RUNTIME=$work" >> "$GITHUB_ENV"
+          python packaging/release-evidence/alpha-runtime-scope.py "$work"
+          (cd "$work/reports"; sha256sum runtime-scope.json > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-Alpha-runtime-scope
+          path: ${{ env.GU_ALPHA_RUNTIME }}/reports/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_ALPHA_RUNTIME:-}" in
+            "$RUNNER_TEMP"/gu-alpha-runtime.*) rm -rf -- "$GU_ALPHA_RUNTIME" ;;
+          esac

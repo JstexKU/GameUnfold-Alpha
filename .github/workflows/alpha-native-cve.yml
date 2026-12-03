@@ -1,0 +1,46 @@
+name: GU-044 authoritative native CVE review
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/alpha-native-cve.yml'
+      - 'packaging/release-evidence/alpha-native-cve.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Collect authoritative CVE records for relevant native dependencies
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONPATH: scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-alpha-cve.XXXXXXXX")
+          echo "GU_ALPHA_CVE=$work" >> "$GITHUB_ENV"
+          status=0
+          python packaging/release-evidence/alpha-native-cve.py "$work" || status=$?
+          (cd "$work/reports"; sha256sum -- *.json > SHA256SUMS)
+          exit "$status"
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-Alpha-native-cve-review
+          path: ${{ env.GU_ALPHA_CVE }}/reports/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_ALPHA_CVE:-}" in
+            "$RUNNER_TEMP"/gu-alpha-cve.*) rm -rf -- "$GU_ALPHA_CVE" ;;
+          esac

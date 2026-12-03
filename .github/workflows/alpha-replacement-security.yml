@@ -1,0 +1,47 @@
+name: GU-044 replacement security refresh
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage, codex/alpha-readiness-audit]
+    paths:
+      - '.github/workflows/alpha-replacement-security.yml'
+      - 'packaging/release-evidence/alpha-replacement-security.py'
+      - 'docs/release-evidence/alpha-codex-candidate.json'
+      - 'tests/test_alpha_replacement_security.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Refresh scoped evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONPATH: scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-alpha-security.XXXXXXXX")
+          echo "GU_ALPHA_SECURITY=$work" >> "$GITHUB_ENV"
+          /usr/bin/python packaging/release-evidence/alpha-replacement-security.py "$work"
+          (cd "$work/reports"; sha256sum -- *.json > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: GameUnfold-Alpha-replacement-security
+          path: ${{ env.GU_ALPHA_SECURITY }}/reports/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_ALPHA_SECURITY:-}" in
+            "$RUNNER_TEMP"/gu-alpha-security.*) rm -rf -- "$GU_ALPHA_SECURITY" ;;
+          esac

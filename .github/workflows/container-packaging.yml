@@ -1,0 +1,151 @@
+name: Container packaging smoke
+on:
+  workflow_dispatch:
+    inputs:
+      cold_cache:
+        description: Build with an isolated empty dependency cache
+        type: boolean
+        default: false
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/container-packaging.yml'
+      - 'packaging/deb/**'
+      - 'packaging/qt-audit/prepare-native-project.py'
+      - 'packaging/qt-audit/wheel-scope.py'
+      - 'tests/managed_umu_smoke.py'
+      - 'tests/managed_umu_runtime.py'
+      - 'packaging/flatpak/prepare-proton.sh'
+      - 'packaging/flatpak/launch-fixture.nsi'
+permissions:
+  contents: read
+concurrency:
+  group: container-packaging-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  podman-smoke:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 8
+    steps:
+      - name: Verify rootless runner environment and cached Ubuntu image
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          test -d "$XDG_RUNTIME_DIR"
+          test "$(stat -c %u "$XDG_RUNTIME_DIR")" = "$(id -u)"
+          podman --version
+          test "$(podman info --format '{{.Host.Security.Rootless}}')" = true
+          image=dockerhub.timeweb.cloud/library/ubuntu:24.04
+          podman image exists "$image" || { echo "::error::Cached Ubuntu image missing; no automatic pull"; exit 1; }
+          podman image inspect --format '{{.Id}} {{.Digest}} {{.RepoDigests}}' "$image"
+          podman run --rm --pull=never --network=none --cap-drop=all --security-opt=no-new-privileges "$image" sh -ec '. /etc/os-release; test "$ID" = ubuntu; test "$VERSION_ID" = 24.04; cat /etc/os-release; command -v dpkg-deb'
+          echo "Rootless runner smoke passed; image provenance verification remains pending."
+  deb-build:
+    needs: podman-smoke
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Build development DEB in disposable Ubuntu container
+        shell: bash
+        run: |
+          set -euo pipefail
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          test "$(podman info --format '{{.Host.Security.Rootless}}')" = true
+          work=$(mktemp -d "$RUNNER_TEMP/gameunfold-deb.XXXXXXXX")
+          echo "GU_DEB_WORK=$work" >> "$GITHUB_ENV"
+          mkdir "$work/artifacts"
+          cache="$HOME/.cache/gameunfold-ci/ubuntu-24.04"
+          if [[ "${{ inputs.cold_cache }}" == true ]]; then cache="$work/cold-cache"; fi
+          (umask 077; mkdir -p "$cache/apt" "$cache/pip")
+          echo "GU_DEP_CACHE=$cache" >> "$GITHUB_ENV"
+          exec 9>"$cache/lock"
+          flock 9
+          podman unshare chown 65534:65534 "$cache/pip"
+          podman unshare chmod 700 "$cache/pip"
+          echo "Dependency cache: $cache"
+          podman unshare du -sh "$cache/apt" "$cache/pip"
+          revision=$(git rev-parse HEAD)
+          git archive "$revision" > "$work/source.tar"
+          git show "$revision:packaging/deb/build.sh" > "$work/build.sh"
+          chmod 755 "$work"
+          chmod 644 "$work/source.tar" "$work/build.sh"
+          image=dockerhub.timeweb.cloud/library/ubuntu:24.04
+          podman run --rm --pull=never --security-opt=no-new-privileges -v "$cache/apt:/var/cache/apt/archives:rw" -v "$cache/pip:/pip-cache:rw" -v "$work:/work:rw" "$image" bash -ec '
+            export DEBIAN_FRONTEND=noninteractive
+            rm -f /etc/apt/apt.conf.d/docker-clean
+            apt-get update
+            apt-get install -y --no-install-recommends python3 python3-venv ca-certificates util-linux binutils
+            echo "Build dependencies installed; checking unprivileged build access"
+            id nobody
+            ls -ld /work /work/source.tar /work/build.sh /pip-cache
+            chmod 777 /work/artifacts
+            runuser -u nobody -- env HOME=/tmp PIP_CACHE_DIR=/pip-cache bash -x /work/build.sh /work/artifacts /work/source.tar "$1"
+          ' bash "$revision"
+          printf '%s\n' "$(git rev-parse HEAD)" > "$work/artifacts/checkout-revision.txt"
+          (cd "$work/artifacts"; sha256sum *.deb > SHA256SUMS)
+      - name: Prepare verified system UMU acceptance fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$GU_DEB_WORK/probes"
+          mkdir -p "$work/game" "$work/proton"
+          cp packaging/release-evidence/alpha-container-umu-gui.py tests/managed_umu_runtime.py "$work/"
+          cp packaging/flatpak/launch-fixture.nsi "$work/game/"
+          (cd "$work/game" && makensis launch-fixture.nsi)
+          test -s "$work/game/launch-fixture.exe"
+          cache="$HOME/.cache/gameunfold-ci/flatpak-25.08"
+          mkdir -p "$cache"
+          exec 9>"$cache/lock"
+          flock -w 900 9
+          bash packaging/flatpak/prepare-proton.sh "$cache/proton-archives" "$work/proton"
+          chmod 755 "$work" "$work/game" "$work/proton"
+      - name: Verify installed DEB in fresh Ubuntu container
+        shell: bash
+        run: |
+          set -euo pipefail
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          test "$(podman info --format '{{.Host.Security.Rootless}}')" = true
+          image=dockerhub.timeweb.cloud/library/ubuntu:24.04
+          cache="$GU_DEP_CACHE"
+          exec 9>"$cache/lock"
+          flock 9
+          git show HEAD:packaging/deb/test-lifecycle.sh > "$GU_DEB_WORK/test-lifecycle.sh"
+          podman run --rm --pull=never --security-opt=no-new-privileges -v "$cache/apt:/var/cache/apt/archives:rw" -v "$GU_DEB_WORK/artifacts:/artifacts:ro" -v "$GU_DEB_WORK/test-lifecycle.sh:/test-lifecycle.sh:ro" -v "$GU_DEB_WORK/probes:/probes:ro" "$image" bash /test-lifecycle.sh --managed-umu 2>&1 | tee "$GU_DEB_WORK/artifacts/ubuntu-lifecycle.txt"
+          grep -Fx 'PASS: DEB installed package UMU security pause and explicit system selection.' "$GU_DEB_WORK/artifacts/ubuntu-lifecycle.txt"
+          grep -Fx 'DEB install, same-version reinstall, synthetic revision upgrade, purge and recovery passed' "$GU_DEB_WORK/artifacts/ubuntu-lifecycle.txt"
+      - name: Verify actual DEB payload runtime when container runtime is blocked
+        shell: bash
+        timeout-minutes: 35
+        run: |
+          set -euo pipefail
+          work="$GU_DEB_WORK"
+          report="$work/artifacts/ubuntu-lifecycle.txt"
+          if grep -Fxq 'PASS: DEB installed package real system UMU Windows execution.' "$report"; then
+            echo "PASS: Ubuntu container runtime executed; native fallback not required." | tee "$work/artifacts/runtime-acceptance.txt"
+          else
+            grep -Ex 'BLOCKED: Ubuntu container (nested proc mount|system UMU absent); native DEB payload runtime required\.' "$report"
+            bash packaging/deb/test-native-payload.sh "$work" 2>&1 | tee "$work/artifacts/runtime-acceptance.txt"
+            grep -Fx 'PASS: actual DEB payload real Windows execution on native runner.' "$work/artifacts/runtime-acceptance.txt"
+            echo "::warning::Ubuntu runtime remains blocked by the recorded container limitation; native DEB payload passed, not Ubuntu runtime acceptance."
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-Ubuntu-development-package
+          path: ${{ env.GU_DEB_WORK }}/artifacts/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Clean temporary build directory
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          case "${GU_DEB_WORK:-}" in
+            "$RUNNER_TEMP"/gameunfold-deb.*) rm -rf -- "$GU_DEB_WORK" ;;
+          esac

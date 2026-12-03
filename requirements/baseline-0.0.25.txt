@@ -1,0 +1,9 @@
+# Historical successful CI environment, not a security recommendation.
+# Use only in isolated regression reproduction; not for distribution.
+-c ci-tools.txt
+PySide6==6.12.0
+PySide6_Addons==6.12.0
+PySide6_Essentials==6.12.0
+PySide6_Pdf==6.12.0.140
+PySide6_WebEngine==6.12.0.140
+shiboken6==6.12.0

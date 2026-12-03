@@ -1,0 +1,87 @@
+name: GU-039 historical data upgrade
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - 'packaging/acceptance/historical-upgrade.py'
+      - '.github/workflows/historical-upgrade.yml'
+permissions:
+  contents: read
+concurrency:
+  group: historical-upgrade-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  upgrade:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build actual historical and current wheels
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          work=$(mktemp -d "$RUNNER_TEMP/gameunfold-upgrade.XXXXXXXX")
+          echo "GU_UPGRADE_WORK=$work" >> "$GITHUB_ENV"
+          old=7652791e690d5a9ef6968b94e3094017e89e373e
+          git merge-base --is-ancestor "$old" HEAD
+          mkdir "$work/old" "$work/current" "$work/wheels"
+          git archive "$old" | tar -xf - -C "$work/old"
+          git archive HEAD | tar -xf - -C "$work/current"
+          python -m venv "$work/venv"
+          py="$work/venv/bin/python"
+          bash scripts/ci-python-dependencies.sh "$py"
+          "$work/venv/bin/ruff" check packaging/acceptance/historical-upgrade.py
+          "$py" -m pip uninstall -y gameunfold
+          for source in old current; do
+            "$py" -m pip wheel --no-index --no-build-isolation --no-deps \
+              --wheel-dir "$work/wheels" "$work/$source"
+          done
+          (cd "$work/wheels"; sha256sum *.whl > SHA256SUMS; sha256sum -c SHA256SUMS)
+          printf 'Old revision: %s\nNew revision: %s\n' "$old" "$(git rev-parse HEAD)"
+      - name: Upgrade installed application in same isolated XDG home
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$GU_UPGRADE_WORK"
+          py="$work/venv/bin/python"
+          root="$work/profile"
+          mkdir -p "$root/home"
+          export HOME="$root/home" XDG_DATA_HOME="$root/data" XDG_CONFIG_HOME="$root/config"
+          export XDG_STATE_HOME="$root/state" XDG_CACHE_HOME="$root/cache"
+          export QT_QPA_PLATFORM=offscreen
+          probe="$GITHUB_WORKSPACE/packaging/acceptance/historical-upgrade.py"
+          cd "$work"
+          "$py" -m pip install --no-index --no-deps wheels/gameunfold-0.0.29-*.whl
+          "$py" -I -B "$probe" seed "$root" | tee "$work/seed.txt"
+          "$py" -m pip install --no-index --no-deps --upgrade wheels/gameunfold-0.0.30-*.whl
+          "$py" -m pip check
+          "$py" -I -B "$probe" verify "$root" | tee "$work/verify.txt"
+          grep -Fx 'PASS: 0.0.29 to 0.0.30 installed wheel upgrade and historical save restore' "$work/verify.txt"
+      - name: Collect results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-historical-upgrade
+          path: |
+            ${{ env.GU_UPGRADE_WORK }}/seed.txt
+            ${{ env.GU_UPGRADE_WORK }}/verify.txt
+            ${{ env.GU_UPGRADE_WORK }}/wheels/SHA256SUMS
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Clean disposable fixture
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_UPGRADE_WORK:-}" in
+            "$RUNNER_TEMP"/gameunfold-upgrade.*)
+              if [ -d "$GU_UPGRADE_WORK" ] && [ ! -L "$GU_UPGRADE_WORK" ] &&
+                 [ "$(dirname -- "$GU_UPGRADE_WORK")" = "$RUNNER_TEMP" ]; then
+                rm -rf -- "$GU_UPGRADE_WORK"
+              fi
+              ;;
+          esac

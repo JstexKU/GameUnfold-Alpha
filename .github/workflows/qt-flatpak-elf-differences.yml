@@ -1,0 +1,64 @@
+name: GU-040 Qt Flatpak ELF differences
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/qt-flatpak-elf-differences.yml'
+      - 'packaging/release-evidence/qt-flatpak-elf-differences.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Compare exact historical ELF files without executing them
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          for tool in gh bsdtar readelf objcopy python flatpak ostree; do command -v "$tool"; done
+          work=$(mktemp -d "$RUNNER_TEMP/gu-qt-elf-diff.XXXXXXXX")
+          echo "GU_QT_ELF_DIFF=$work" >> "$GITHUB_ENV"
+          fetch_report() {
+            local id=$1 digest=$2 target=$3
+            mkdir "$work/$target"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$work/$target.zip"
+            printf '%s  %s\n' "$digest" "$work/$target.zip" | sha256sum -c
+            bsdtar -xf "$work/$target.zip" -C "$work/$target" --no-same-owner
+            (cd "$work/$target"; sha256sum -c SHA256SUMS)
+          }
+          fetch_report 15456517003 b5c8d49e32c84f626ae1d04e0fcf531a17bc3699ab02151cc64ed96345086a3b index
+          fetch_report 15421903619 190162260a599e15bcb94e2804ea7e0cfa25897b4856a554aeaf9ee0879015a3 lock
+          fetch_report 15355283451 23fce0482637df65c76a4d8bcf47095f8d24e5b2c9c75d83802e5f80ff3179a9 input
+          unset GH_TOKEN
+          revision=d633177c6237a8c40a120f71f03da0481566cee9
+          test "$(cat "$work/input/source-revision.txt")" = "$revision"
+          commit=$(cat "$work/input/ostree-commit.txt")
+          [[ "$commit" =~ ^[0-9a-f]{64}$ ]]
+          ostree --repo="$work/repo" init --mode=archive
+          flatpak build-import-bundle "$work/repo" "$work/input/GameUnfold-development-${revision:0:12}-x86_64.flatpak"
+          test "$(ostree --repo="$work/repo" rev-parse app/io.github.JstexKU.GameUnfold/x86_64/master)" = "$commit"
+          ostree --repo="$work/repo" checkout --user-mode "$commit" "$work/checkout"
+          python packaging/release-evidence/qt-flatpak-elf-differences.py "$work" "$HOME/.cache/gameunfold-ci/verified-wheels"
+          (cd "$work/reports"; sha256sum qt-flatpak-elf-differences.json > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-Qt-Flatpak-ELF-differences
+          path: ${{ env.GU_QT_ELF_DIFF }}/reports/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_QT_ELF_DIFF:-}" in
+            "$RUNNER_TEMP"/gu-qt-elf-diff.*) rm -rf -- "$GU_QT_ELF_DIFF" ;;
+          esac

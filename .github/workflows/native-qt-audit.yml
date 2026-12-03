@@ -1,0 +1,80 @@
+name: GU-040 native Qt version evidence
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/native-qt-audit.yml'
+permissions:
+  contents: read
+jobs:
+  native-qt:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify actual system Qt libraries without installing packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          report=$(mktemp -d "$RUNNER_TEMP/gameunfold-native-qt.XXXXXXXX")
+          echo "GU_QT_REPORT=$report" >> "$GITHUB_ENV"
+          git rev-parse HEAD > "$report/source-revision.txt"
+          pacman -Q python pyside6 shiboken6 qt6-base qt6-svg qt6-wayland | tee "$report/packages.txt"
+          env -u LD_LIBRARY_PATH -u LD_PRELOAD -u QT_PLUGIN_PATH -u QT_QPA_PLATFORM_PLUGIN_PATH \
+            QT_QPA_PLATFORM=offscreen /usr/bin/python -I - <<'PY' | tee "$report/native-qt.txt"
+          import re
+          import subprocess
+          from pathlib import Path
+          import PySide6
+          from PySide6.QtCore import qVersion
+          from PySide6.QtNetwork import QSslSocket
+          from PySide6.QtWidgets import QApplication, QLabel
+          from PySide6.QtSvg import QSvgRenderer
+
+          app = QApplication([])
+          label = QLabel("GameUnfold native Qt probe")
+          label.show()
+          app.processEvents()
+          assert QSvgRenderer is not None and QSslSocket is not None
+          print("PySide6:", PySide6.__version__, PySide6.__file__)
+          version = qVersion()
+          print("Loaded Qt:", version)
+          maps = Path("/proc/self/maps").read_text().splitlines()
+          libraries = {}
+          for line in maps:
+              path = line.split(maxsplit=5)[-1]
+              match = re.fullmatch(r"/usr/lib/libQt6(Core|Network|Widgets|Gui)\.so\.[0-9.]+", path)
+              if match:
+                  libraries.setdefault(match[1], set()).add(path)
+          assert set(libraries) == {"Core", "Network", "Widgets", "Gui"}, libraries
+          for name, files in sorted(libraries.items()):
+              assert len(files) == 1, files
+              path = next(iter(files))
+              owner = subprocess.check_output(["pacman", "-Qoq", path], text=True).strip()
+              print(name, path, owner)
+              assert owner == "qt6-base", owner
+          owner = subprocess.check_output(["pacman", "-Qoq", PySide6.__file__], text=True).strip()
+          assert owner == "pyside6", owner
+          assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version)
+          assert tuple(map(int, version.split("."))) >= (6, 12, 1), version
+          print("PASS: system PySide6 loads distro Qt >= 6.12.1")
+          PY
+      - name: Preserve native version evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-native-Qt-evidence
+          path: ${{ env.GU_QT_REPORT }}/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Remove disposable report
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_QT_REPORT:-}" in
+            "$RUNNER_TEMP"/gameunfold-native-qt.*) rm -rf -- "$GU_QT_REPORT" ;;
+          esac

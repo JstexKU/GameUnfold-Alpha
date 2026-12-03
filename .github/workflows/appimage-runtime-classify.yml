@@ -1,0 +1,48 @@
+name: GU-040 AppImage runtime difference classification
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/appimage-runtime-classify.yml'
+      - 'packaging/release-evidence/appimage-runtime-classify.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  classify:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify and classify existing runtime difference report
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-runtime-classify.XXXXXXXX")
+          echo "GU_RUNTIME_CLASSIFY=$work" >> "$GITHUB_ENV"
+          mkdir "$work/input" "$work/reports"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15369775133/zip" > "$work/artifact.zip"
+          printf '%s  %s\n' 16d756023c5a05d1e97fa55e42c47c8618c3db59eded8e60b84f3c1d81e93e8f "$work/artifact.zip" | sha256sum -c
+          bsdtar -xf "$work/artifact.zip" -C "$work/input" --no-same-owner
+          unset GH_TOKEN
+          (cd "$work/input"; sha256sum -c SHA256SUMS)
+          python packaging/release-evidence/appimage-runtime-classify.py "$work/input/runtime-diff.json" "$work/reports/runtime-classification.json"
+          (cd "$work/reports"; sha256sum runtime-classification.json > SHA256SUMS; sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-AppImage-runtime-classification
+          path: ${{ env.GU_RUNTIME_CLASSIFY }}/reports/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_RUNTIME_CLASSIFY:-}" in
+            "$RUNNER_TEMP"/gu-runtime-classify.*) rm -rf -- "$GU_RUNTIME_CLASSIFY" ;;
+          esac

@@ -1,0 +1,53 @@
+name: GU-040 Qt full wheel index
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/qt-wheel-full-index.yml'
+      - 'packaging/release-evidence/qt-wheel-full-index.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  reconcile:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Reconcile source archive candidates with exact native evidence
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-qt-full-index.XXXXXXXX")
+          echo "GU_QT_FULL_INDEX=$work" >> "$GITHUB_ENV"
+          fetch_report() {
+            local id=$1 digest=$2 target=$3
+            mkdir "$work/$target"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$work/$target.zip"
+            printf '%s  %s\n' "$digest" "$work/$target.zip" | sha256sum -c
+            bsdtar -xf "$work/$target.zip" -C "$work/$target" --no-same-owner
+            (cd "$work/$target"; sha256sum -c SHA256SUMS)
+          }
+          fetch_report 15454383928 5c5586216a5385faa0a5b51b4992233130fa87a73fcf63619b73a376ae2d9b05 previous
+          fetch_report 15421903619 190162260a599e15bcb94e2804ea7e0cfa25897b4856a554aeaf9ee0879015a3 lock
+          unset GH_TOKEN
+          python packaging/release-evidence/qt-wheel-full-index.py "$work" "$HOME/.cache/gameunfold-ci/verified-wheels" "$work/reports"
+          (cd "$work/reports"; sha256sum qt-wheel-full-index.json > SHA256SUMS; sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-Qt-full-wheel-index
+          path: ${{ env.GU_QT_FULL_INDEX }}/reports/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_QT_FULL_INDEX:-}" in
+            "$RUNNER_TEMP"/gu-qt-full-index.*) rm -rf -- "$GU_QT_FULL_INDEX" ;;
+          esac

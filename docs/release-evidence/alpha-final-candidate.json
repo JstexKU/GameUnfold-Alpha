@@ -1,0 +1,22 @@
+{
+  "arch_ci_job": 143776840108,
+  "artifact_id": 15654123767,
+  "artifact_zip_sha256": "3693a8175aa2525e77cb42cd758f58919d6fe8719d5050d072a1c30244b207ef",
+  "lifecycle": "PASS",
+  "msi_ci": "PASS",
+  "package_sha256": "5760992629bdcc3649b404f61a3f8513f04090ce6ba4ea78d54e4cef724f0bcd",
+  "package_size": 875691,
+  "pkgbuild_sha256": "21c960dd420dc37538d07fce9d465fdb06a51fe8c7a9b2371af795f3404ccd02",
+  "pkgrel": 1,
+  "previous_revision": "a728030e13285c27e7998afc1b7bf1dc2aaff1c9",
+  "publication": "BLOCKED",
+  "qt_ci_loaded": "6.12.1",
+  "revision": "50cb11e9ccb1953855db9ca6e3b2f7f3b14608b7",
+  "run": 46968684939,
+  "schema": 1,
+  "source_sha256": "8c28d379ed1da25738c1d2cbed7b0b773d2216d944b8f3d968dfe9c0e670e2c1",
+  "source_size": 1018660,
+  "tag": "v0.1.0-alpha.1",
+  "version": "0.1.0a1",
+  "zip_size": 884776
+}

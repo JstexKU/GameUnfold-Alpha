@@ -1,0 +1,58 @@
+name: GU-040 final license audit decision
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/license-final-audit.yml'
+      - 'packaging/release-evidence/license-final-audit.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  assemble:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Assemble original notice evidence and verify checksums
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-license-final-audit.XXXXXXXX")
+          echo "GU_LICENSE_FINAL=$work" >> "$GITHUB_ENV"
+          fetch_report() {
+            local id=$1 digest=$2 target=$3
+            mkdir "$work/$target"
+            echo "Fetching evidence $target ($id)"
+            timeout 180 gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$work/$target.zip"
+            printf '%s  %s\n' "$digest" "$work/$target.zip" | sha256sum -c
+            bsdtar -xf "$work/$target.zip" -C "$work/$target" --no-same-owner
+            (cd "$work/$target"; sha256sum -c SHA256SUMS)
+          }
+          fetch_report 15424876989 5dce002ec72074c67a9a9e7c076fbc081476df87574c2608edd23a4871eaf789 draft
+          fetch_report 15425247124 0a6842c1e17fa5b218cb2e940d7edb6f595f647fd9a59a7332c7e0412a431838 coverage
+          mkdir "$work/security"
+          timeout 120 gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15425088048/zip" > "$work/security.zip"
+          printf '%s  %s\n' e0fb8700e9ad8c2c19a154c5ac87751ad608cb169ac4479212de4b220e5f8b5b "$work/security.zip" | sha256sum -c
+          bsdtar -xf "$work/security.zip" -C "$work/security" --no-same-owner
+          unset GH_TOKEN
+          python packaging/release-evidence/license-final-audit.py "$work" "$work/reports"
+          (cd "$work/reports"; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS; sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-Final-License-Audit
+          path: ${{ env.GU_LICENSE_FINAL }}/reports/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_LICENSE_FINAL:-}" in
+            "$RUNNER_TEMP"/gu-license-final-audit.*) rm -rf -- "$GU_LICENSE_FINAL" ;;
+          esac

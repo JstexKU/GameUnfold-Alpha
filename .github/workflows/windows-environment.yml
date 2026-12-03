@@ -1,0 +1,73 @@
+name: GU-039 Windows per-game environment
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - 'packaging/acceptance/windows-environment.py'
+      - 'packaging/acceptance/windows-environment.c'
+      - '.github/workflows/windows-environment.yml'
+permissions:
+  contents: read
+concurrency:
+  group: windows-environment-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  environment:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Prepare isolated verified fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          for tool in python3 bwrap x86_64-w64-mingw32-gcc xvfb-run xauth flock; do command -v "$tool"; done
+          work=$(mktemp -d "$RUNNER_TEMP/gameunfold-windows-environment.XXXXXXXX")
+          echo "GU_ENV_WORK=$work" >> "$GITHUB_ENV"
+          python3 -m venv "$work/venv"
+          bash scripts/ci-python-dependencies.sh "$work/venv/bin/python"
+          mkdir -m 700 "$work/state" "$work/proton" "$work/game"
+          x86_64-w64-mingw32-gcc -std=c11 -Os -Wall -Wextra -Werror -static \
+            -o "$work/game/Demo.exe" packaging/acceptance/windows-environment.c
+          "$work/venv/bin/ruff" check packaging/acceptance/windows-environment.py
+          cache="$HOME/.cache/gameunfold-ci/flatpak-25.08"
+          mkdir -p "$cache"
+          exec 9>"$cache/lock"
+          flock -w 900 9
+          bash packaging/flatpak/prepare-proton.sh "$cache/proton-archives" "$work/proton"
+      - name: Verify actual Windows child environment and redaction
+        shell: bash
+        timeout-minutes: 50
+        run: |
+          set -euo pipefail
+          work="$GU_ENV_WORK"
+          xvfb-run -a env QT_QPA_PLATFORM=xcb "$work/venv/bin/python" \
+            packaging/acceptance/windows-environment.py "$work/state" \
+            "$work/proton/GE-Proton11-14-x86_64" "$work/game/Demo.exe" \
+            2>&1 | tee "$work/environment-report.txt"
+          grep -Fx "PASS: real Windows per-game environment, disabled entries, isolation and log redaction" "$work/environment-report.txt"
+      - name: Collect environment evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-windows-environment
+          path: |
+            ${{ env.GU_ENV_WORK }}/environment-report.txt
+            ${{ env.GU_ENV_WORK }}/state/*.log
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Clean job-owned directory
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_ENV_WORK:-}" in
+            "$RUNNER_TEMP"/gameunfold-windows-environment.*)
+              if [ -d "$GU_ENV_WORK" ] && [ ! -L "$GU_ENV_WORK" ] && [ "$(dirname -- "$GU_ENV_WORK")" = "$RUNNER_TEMP" ]; then
+                rm -rf -- "$GU_ENV_WORK"
+              fi
+              ;;
+          esac

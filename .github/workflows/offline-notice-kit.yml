@@ -1,0 +1,59 @@
+name: GU-040 Arch Offline private notice evidence kit
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/offline-notice-kit.yml'
+      - 'packaging/release-evidence/offline-notice-kit.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  assemble:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Assemble original notice evidence and verify checksums
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-offline-notice-kit.XXXXXXXX")
+          echo "GU_OFFLINE_NOTICE_KIT=$work" >> "$GITHUB_ENV"
+          fetch_report() {
+            local id=$1 digest=$2 target=$3
+            mkdir "$work/$target"
+            echo "Fetching evidence $target ($id)"
+            timeout 180 gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$work/$target.zip"
+            printf '%s  %s\n' "$digest" "$work/$target.zip" | sha256sum -c
+            bsdtar -xf "$work/$target.zip" -C "$work/$target" --no-same-owner
+            (cd "$work/$target"; sha256sum -c SHA256SUMS)
+          }
+          fetch_report 15318462359 888c069bca58e72c2a3bce92d6b9478ddb770eb1b9156aa1f3c5ccb7ca21037a provenance
+          fetch_report 15317810825 dff06f48acc55919dca4d0248e7c4bc3354f224eda752940b227dcbea6e22737 arch
+          fetch_report 15423743640 01fae92f1e5855fb282db33d0c0a5139b0fb6a4042a2b4c76d464b92f5c9aa8f original
+          fetch_report 15423938578 045f4c3184e70629a96378241caaa4b8cf45ab5fdd3fe576892e8fc49e646da1 common
+          fetch_report 15425390598 7edb91c098e63e91bcab15bf74b6344e84e77da95fe7638a8b77c8b8cd492725 missing
+          fetch_report 15424991283 ad3f5d023d073f2737e2fbc5a668e4649af6e480408d5eede90690fb266e5d63 native
+          fetch_report 15424557537 8db00bcc81ae64ac6d4f6a4b8a1b50dede59f91f8b9ab52683813120ae5effdc direct
+          unset GH_TOKEN
+          python packaging/release-evidence/offline-notice-kit.py "$work" "$work/reports"
+          (cd "$work/reports"; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS; sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-Arch-Offline-private-notice-kit
+          path: ${{ env.GU_OFFLINE_NOTICE_KIT }}/reports/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_OFFLINE_NOTICE_KIT:-}" in
+            "$RUNNER_TEMP"/gu-offline-notice-kit.*) rm -rf -- "$GU_OFFLINE_NOTICE_KIT" ;;
+          esac

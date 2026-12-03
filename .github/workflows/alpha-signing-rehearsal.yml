@@ -1,0 +1,43 @@
+name: GU-044 Alpha signing rehearsal
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/alpha-signing-rehearsal.yml'
+      - 'scripts/alpha_signing_rehearsal.py'
+      - 'docs/release-evidence/alpha-review-pin.json'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  rehearsal:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify pinned existing candidate and rehearse disposable signatures
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-alpha-signing.XXXXXXXX")
+          echo "GU_ALPHA_SIGNING=$work" >> "$GITHUB_ENV"
+          /usr/bin/python scripts/alpha_signing_rehearsal.py "$work"
+          (cd "$work/reports"; sha256sum -- *.json > SHA256SUMS; sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-Alpha-signing-rehearsal-report
+          path: ${{ env.GU_ALPHA_SIGNING }}/reports/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_ALPHA_SIGNING:-}" in
+            "$RUNNER_TEMP"/gu-alpha-signing.*) rm -rf -- "$GU_ALPHA_SIGNING" ;;
+          esac

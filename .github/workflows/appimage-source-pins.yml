@@ -1,0 +1,54 @@
+name: GU-040 AppImage source package pins
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/appimage-source-pins.yml'
+      - 'packaging/release-evidence/appimage-source-pins.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  assemble:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Derive source package candidates from exact binary matches
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-appimage-source-pins.XXXXXXXX")
+          echo "GU_APPIMAGE_NOTICE_KIT=$work" >> "$GITHUB_ENV"
+          fetch_report() {
+            local id=$1 digest=$2 target=$3
+            mkdir "$work/$target"
+            echo "Fetching evidence $target ($id)"
+            timeout 180 gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$work/$target.zip"
+            printf '%s  %s\n' "$digest" "$work/$target.zip" | sha256sum -c
+            bsdtar -xf "$work/$target.zip" -C "$work/$target" --no-same-owner
+            (cd "$work/$target"; sha256sum -c SHA256SUMS)
+          }
+          fetch_report 15411053668 2452ec765d631c3aa6f3366c312440f37d4469bb97ce127f1dbc01f5d7708e4c expanded
+          fetch_report 15411637497 d5411a8cb55356baffa6399c93af1f967a96dd7dc01e71174458fa09184b9278 cpython
+          unset GH_TOKEN
+          python packaging/release-evidence/appimage-source-pins.py "$work" "$work/reports"
+          (cd "$work/reports"; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS; sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-AppImage-source-pins
+          path: ${{ env.GU_APPIMAGE_NOTICE_KIT }}/reports/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_APPIMAGE_NOTICE_KIT:-}" in
+            "$RUNNER_TEMP"/gu-appimage-source-pins.*) rm -rf -- "$GU_APPIMAGE_NOTICE_KIT" ;;
+          esac

@@ -1,0 +1,47 @@
+name: GU-040 remaining Qt module review
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - 'packaging/qt-audit/remaining-scope.py'
+      - '.github/workflows/qt-remaining-scope.yml'
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Inspect exact verified cached wheels without installing
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          work=$(mktemp -d "$RUNNER_TEMP/gameunfold-qt-remaining.XXXXXXXX")
+          echo "GU_QT_REMAINING=$work" >> "$GITHUB_ENV"
+          cache="$HOME/.cache/gameunfold-ci/python-wheels/cpython-314"
+          key=$(sha256sum pyproject.toml requirements/ci-tools.txt | sha256sum | cut -d ' ' -f1)
+          wheels="$cache/$key"
+          exec 9>"$cache/lock"
+          flock -w 300 9
+          test -d "$wheels" && test ! -L "$wheels"
+          (cd "$wheels"; sha256sum --check --strict SHA256SUMS)
+          python packaging/qt-audit/remaining-scope.py "$wheels" "$work" "$(git rev-parse HEAD)" | tee "$work/inventory.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: GameUnfold-Qt-remaining-scope
+          path: ${{ env.GU_QT_REMAINING }}
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Clean report directory
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_QT_REMAINING:-}" in
+            "$RUNNER_TEMP"/gameunfold-qt-remaining.*) rm -rf -- "$GU_QT_REMAINING" ;;
+          esac

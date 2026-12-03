@@ -1,0 +1,49 @@
+name: GU-040 Flatpak UMU vendored license register
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/flatpak-umu-vendored-licenses.yml'
+      - 'packaging/release-evidence/flatpak-umu-vendored-licenses.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  evidence:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Reconcile historical UMU metadata and original notices
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-umu-vendored.XXXXXXXX")
+          echo "GU_UMU_VENDORED=$work" >> "$GITHUB_ENV"
+          mkdir "$work/input" "$work/reports"
+          timeout 120 gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15418218833/zip" > "$work/input.zip"
+          printf '%s  %s\n' 3457613b3e868f1e3a4bab4d07b36aea375cde57f49858279b94ca7262119d06 "$work/input.zip" | sha256sum -c
+          bsdtar -xf "$work/input.zip" -C "$work/input" --no-same-owner
+          (cd "$work/input"; sha256sum -c SHA256SUMS)
+          unset GH_TOKEN
+          python packaging/release-evidence/flatpak-umu-vendored-licenses.py "$work/input" "$work/reports"
+          cp -a "$work/input/original-notices" "$work/reports/"
+          (cd "$work/reports"; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS; sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-Flatpak-UMU-vendored-licenses
+          path: ${{ env.GU_UMU_VENDORED }}/reports/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_UMU_VENDORED:-}" in
+            "$RUNNER_TEMP"/gu-umu-vendored.*) rm -rf -- "$GU_UMU_VENDORED" ;;
+          esac

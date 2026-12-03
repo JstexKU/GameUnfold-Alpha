@@ -1,0 +1,46 @@
+name: Alpha bug report / Ошибка Alpha
+description: Report a reproducible GameUnfold problem
+title: "[Alpha bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not include passwords, tokens, private paths, torrent identifiers, saves or copyrighted game files.
+        Для уязвимостей используйте SECURITY.md, не публикуйте детали эксплуатации.
+  - type: input
+    id: version
+    attributes:
+      label: GameUnfold version and source revision / Версия и ревизия
+      placeholder: "0.1.0a1 / commit SHA"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Distribution, kernel, CPU/GPU, driver, Wayland/X11 / Система
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce / Шаги воспроизведения
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and actual behavior / Ожидаемое и фактическое поведение
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Sanitized diagnostics / Обезличенная диагностика
+      description: Optional. Review every line before sharing.
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy / Конфиденциальность
+      options:
+        - label: I removed private information and game files / Я удалил личные данные и файлы игр.
+          required: true

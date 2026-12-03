@@ -1,0 +1,52 @@
+name: GU-040 Flatpak Kerberos notice evidence
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/flatpak-kerberos-notices.yml'
+      - 'packaging/release-evidence/flatpak-kerberos-notices.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  evidence:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Compare pinned Kerberos notices with historical inventory
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-kerberos-notices.XXXXXXXX")
+          echo "GU_KERBEROS_NOTICES=$work" >> "$GITHUB_ENV"
+          mkdir "$work/input" "$work/reports"
+          timeout 120 gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15362906285/zip" > "$work/inventory.zip"
+          printf '%s  %s\n' 909423eb89c6e84d576b6fb9bf102ba2cf09149e779736b720b4fdb21bfb70ac "$work/inventory.zip" | sha256sum -c
+          bsdtar -xf "$work/inventory.zip" -C "$work/input" --no-same-owner
+          unset GH_TOKEN
+          for attempt in 1 2 3 4; do
+            if curl --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 180 --speed-limit 256 --speed-time 45 --continue-at - --progress-bar --output "$work/krb5.tar.gz" https://kerberos.org/dist/krb5/1.22/krb5-1.22.3.tar.gz; then
+              break
+            fi
+          done
+          python packaging/release-evidence/flatpak-kerberos-notices.py "$work/krb5.tar.gz" "$work/input/inventory.json" "$work/reports"
+          (cd "$work/reports"; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS; sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-Flatpak-Kerberos-evidence
+          path: ${{ env.GU_KERBEROS_NOTICES }}/reports/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_KERBEROS_NOTICES:-}" in
+            "$RUNNER_TEMP"/gu-kerberos-notices.*) rm -rf -- "$GU_KERBEROS_NOTICES" ;;
+          esac

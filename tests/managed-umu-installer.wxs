@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="C36C682A-7101-45BF-ADAA-69170D44716A"
+           Name="GameUnfold MSI runtime fixture" Language="1033" Version="1.0.0"
+           Manufacturer="GameUnfold" UpgradeCode="EE3D46DA-C6DC-4FCE-89C7-80F4C1284389">
+    <Package InstallerVersion="200" Compressed="yes" InstallScope="perUser"/>
+    <Media Id="1" Cabinet="payload.cab" EmbedCab="yes"/>
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFilesFolder">
+        <Directory Id="INSTALLDIR" Name="GameUnfoldMsiFixture">
+          <Component Id="Payload" Guid="D9151C47-7A49-4C4F-B46D-F91C6FD708AA">
+            <File Id="Demo" Name="Demo.exe" Source="Demo.exe" KeyPath="yes"/>
+            <File Id="PayloadText" Name="installed.txt" Source="installed.txt"/>
+          </Component>
+        </Directory>
+      </Directory>
+    </Directory>
+    <Feature Id="Complete" Level="1">
+      <ComponentRef Id="Payload"/>
+    </Feature>
+  </Product>
+</Wix>

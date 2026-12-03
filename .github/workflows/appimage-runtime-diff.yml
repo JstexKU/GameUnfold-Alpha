@@ -1,0 +1,55 @@
+name: GU-040 AppImage runtime byte comparison
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/appimage-runtime-diff.yml'
+      - 'packaging/release-evidence/appimage-runtime-diff.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Compare exact accepted artifact with pinned cached runtime
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-runtime-diff.XXXXXXXX")
+          echo "GU_RUNTIME_DIFF=$work" >> "$GITHUB_ENV"
+          mkdir "$work/input" "$work/reports"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15355582183/zip" > "$work/artifact.zip"
+          printf '%s  %s\n' dea8583e060535d2f5cc5e24a4575ea00ff10df9e24eb1739265faa2e38f1110 "$work/artifact.zip" | sha256sum -c
+          bsdtar -xf "$work/artifact.zip" -C "$work/input" --no-same-owner
+          unset GH_TOKEN
+          (cd "$work/input"; sha256sum -c SHA256SUMS)
+          runtime="$HOME/.cache/gameunfold-ci/ubuntu-24.04/appimage-tools/runtime-20251108"
+          if [[ -f "$runtime" ]]; then
+            cp "$runtime" "$work/runtime"
+          else
+            curl --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --speed-limit 1024 --speed-time 30 --max-time 180 --output "$work/runtime" https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+          fi
+          printf '%s  %s\n' 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d "$work/runtime" | sha256sum -c
+          python packaging/release-evidence/appimage-runtime-diff.py "$work/runtime" "$work/input/GameUnfold-development-d633177c6237-x86_64.AppImage" "$work/reports"
+          (cd "$work/reports"; sha256sum runtime-diff.json > SHA256SUMS; sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-AppImage-runtime-diff
+          path: ${{ env.GU_RUNTIME_DIFF }}/reports/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_RUNTIME_DIFF:-}" in
+            "$RUNNER_TEMP"/gu-runtime-diff.*) rm -rf -- "$GU_RUNTIME_DIFF" ;;
+          esac

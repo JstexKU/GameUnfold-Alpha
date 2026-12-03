@@ -1,0 +1,97 @@
+name: GU-039 real GameMode service
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - 'packaging/acceptance/real-gamemode.py'
+      - 'packaging/acceptance/gamemode-query.c'
+      - '.github/workflows/real-gamemode.yml'
+permissions:
+  contents: read
+concurrency:
+  group: real-gamemode-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  registration:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Prepare isolated distro service and test real registration
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          test "$(podman info --format '{{.Host.Security.Rootless}}')" = true
+          work=$(mktemp -d "$RUNNER_TEMP/gameunfold-gamemode.XXXXXXXX")
+          echo "GU_GAMEMODE_WORK=$work" >> "$GITHUB_ENV"
+          mkdir "$work/source"
+          chmod 755 "$work" "$work/source"
+          git archive HEAD src packaging/acceptance/real-gamemode.py packaging/acceptance/gamemode-query.c | tar -xf - -C "$work/source"
+          name="gu-gamemode-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          prepared="localhost/$name:ci"
+          trap 'podman rm -f "$name" >/dev/null 2>&1 || true; podman image rm "$prepared" >/dev/null 2>&1 || true' EXIT
+          image=dockerhub.timeweb.cloud/library/ubuntu:24.04
+          cache="$HOME/.cache/gameunfold-ci/ubuntu-24.04"
+          podman image exists "$image"
+          (umask 077; mkdir -p "$cache/apt")
+          exec 9>"$cache/lock"
+          flock 9
+          podman run --name "$name" --pull=never --security-opt=no-new-privileges \
+            -v "$cache/apt:/var/cache/apt/archives:rw" -v "$work/source:/source:ro" "$image" bash -ec '
+              export DEBIAN_FRONTEND=noninteractive
+              rm -f /etc/apt/apt.conf.d/docker-clean
+              apt-get update
+              apt-get install -y --no-install-recommends python3 gamemode gamemode-daemon libgamemodeauto0 dbus-daemon dbus-bin gamemode-dev gcc libc6-dev
+              gcc -O2 -Wall -Wextra /source/packaging/acceptance/gamemode-query.c -ldl -o /usr/local/bin/gu-gamemode-query
+              useradd -m -s /bin/sh gu-test
+              export PATH="/usr/games:$PATH"
+              for tool in gamemoded gamemoderun dbus-run-session; do
+                command -v "$tool" || exit 1
+              done
+              dpkg-query -L gamemode | grep -Fx /usr/games/gamemoderun
+              dpkg-query -W gamemode gamemode-daemon libgamemodeauto0
+            ' 2>&1 | tee "$work/setup.txt"
+          podman commit "$name" "$prepared"
+          flock -u 9
+          # Do not expose host D-Bus, devices, sysfs writes, or capabilities.
+          podman run --rm --pull=never --network=none --cap-drop=all \
+            --security-opt=no-new-privileges --user gu-test \
+            -e PATH=/usr/games:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+            -e HOME=/home/gu-test -e XDG_CONFIG_HOME=/home/gu-test/.config \
+            -e XDG_DATA_HOME=/home/gu-test/.local/share -e XDG_CACHE_HOME=/home/gu-test/.cache \
+            -e XDG_STATE_HOME=/home/gu-test/.local/state \
+            -v "$work/source:/source:ro" "$prepared" \
+            dbus-run-session -- /usr/bin/python3 -I -B -c '
+          import runpy, sys
+          sys.path.insert(0, "/source/src")
+          runpy.run_path("/source/packaging/acceptance/real-gamemode.py", run_name="__main__")
+          ' 2>&1 | tee "$work/report.txt"
+          grep -Fx 'PASS: actual GameMode registration and release through production launch' "$work/report.txt"
+      - name: Collect evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-real-gamemode
+          path: |
+            ${{ env.GU_GAMEMODE_WORK }}/setup.txt
+            ${{ env.GU_GAMEMODE_WORK }}/report.txt
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Clean job fixture
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_GAMEMODE_WORK:-}" in
+            "$RUNNER_TEMP"/gameunfold-gamemode.*)
+              if [ -d "$GU_GAMEMODE_WORK" ] && [ ! -L "$GU_GAMEMODE_WORK" ] &&
+                 [ "$(dirname -- "$GU_GAMEMODE_WORK")" = "$RUNNER_TEMP" ]; then
+                rm -rf -- "$GU_GAMEMODE_WORK"
+              fi
+              ;;
+          esac

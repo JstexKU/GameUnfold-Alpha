@@ -1,0 +1,97 @@
+name: GU-040 Arch provenance and direct SBOM
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - 'scripts/arch-provenance.py'
+      - '.github/workflows/arch-provenance.yml'
+permissions:
+  contents: read
+concurrency:
+  group: arch-provenance-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  inventory:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 15
+    env:
+      LC_ALL: C.UTF-8
+      QT_QPA_PLATFORM: offscreen
+      PIP_NO_INDEX: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Build isolated exact-source inventory fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          work=$(mktemp -d "$RUNNER_TEMP/gameunfold-arch-inventory.XXXXXXXX")
+          echo "GU_INVENTORY_WORK=$work" >> "$GITHUB_ENV"
+          mkdir "$work/home" "$work/packages" "$work/reports"
+          /usr/bin/python scripts/prepare_arch_package.py "$work/source"
+          cp /etc/makepkg.conf "$work/makepkg.conf"
+          printf '\nPKGEXT=%s\n' "'.pkg.tar.zst'" >> "$work/makepkg.conf"
+          export HOME="$work/home" XDG_CONFIG_HOME="$work/home/.config"
+          export XDG_CACHE_HOME="$work/home/.cache" XDG_DATA_HOME="$work/home/.local/share"
+          export XDG_STATE_HOME="$work/home/.local/state"
+          export PKGDEST="$work/packages" SRCDEST="$work/source" BUILDDIR="$work/build"
+          mkdir "$BUILDDIR"
+          cd "$work/source"
+          bash -n PKGBUILD
+          makepkg --printsrcinfo > "$work/reports/SRCINFO"
+          mapfile -t requirements < <(sed -nE 's/^[[:space:]]*(depends|makedepends) = (.*)$/\2/p' "$work/reports/SRCINFO")
+          test "${#requirements[@]}" -gt 0
+          pacman -T "${requirements[@]}"
+          makepkg --config "$work/makepkg.conf" --noconfirm --nosign --cleanbuild
+      - name: Inspect actual package and produce inventory
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$GU_INVENTORY_WORK"
+          revision=$(git rev-parse HEAD)
+          test "$revision" = "$(cat "$work/source/source-revision.txt")"
+          version=$(/usr/bin/python -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')
+          package="$work/packages/gameunfold-$version-1-x86_64.pkg.tar.zst"
+          export HOME="$work/home" XDG_CONFIG_HOME="$work/home/.config"
+          export XDG_CACHE_HOME="$work/home/.cache" XDG_DATA_HOME="$work/home/.local/share"
+          export XDG_STATE_HOME="$work/home/.local/state"
+          /usr/bin/python scripts/validate_arch_package.py "$package" "$version"
+          # Retain dependency metadata (without packager or runner paths) even on failure.
+          bsdtar -xOf "$package" .BUILDINFO | sed -nE '/^(format|pkgname|pkgver|pkgarch|pkgbuild_sha256sum|installed) = /p' > "$work/reports/buildinfo-dependencies.txt"
+          test -s "$work/reports/buildinfo-dependencies.txt"
+          args=("$package" "$work/source/gameunfold-$version.tar.gz" "$work/source/PKGBUILD" "$work/reports/SRCINFO" "$work/reports" "$revision")
+          /usr/bin/python scripts/arch-provenance.py "${args[@]}"
+          /usr/bin/python scripts/arch-provenance.py "${args[@]}" --verify
+          cp "$work/reports/arch-direct.cdx.json" "$work/original.json"
+          printf '\n' >> "$work/reports/arch-direct.cdx.json"
+          if /usr/bin/python scripts/arch-provenance.py "${args[@]}" --verify; then
+            echo "Tampered evidence accepted" >&2
+            exit 1
+          fi
+          mv "$work/original.json" "$work/reports/arch-direct.cdx.json"
+          /usr/bin/python scripts/arch-provenance.py "${args[@]}" --verify
+          cp "$work/source/source-revision.txt" "$work/reports/"
+          printf 'Inventory only: no package publication, no release certification.\n' > "$work/reports/README.txt"
+          (cd "$work/reports"; sha256sum -- * > "$work/SHA256SUMS"; mv "$work/SHA256SUMS" .; sha256sum -c SHA256SUMS)
+      - name: Retain evidence only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-Arch-provenance-report
+          path: ${{ env.GU_INVENTORY_WORK }}/reports/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Clean job-owned directory
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_INVENTORY_WORK:-}" in
+            "$RUNNER_TEMP"/gameunfold-arch-inventory.*)
+              if [ -d "$GU_INVENTORY_WORK" ] && [ ! -L "$GU_INVENTORY_WORK" ] && [ "$(dirname -- "$GU_INVENTORY_WORK")" = "$RUNNER_TEMP" ]; then
+                rm -rf -- "$GU_INVENTORY_WORK"
+              fi
+              ;;
+          esac

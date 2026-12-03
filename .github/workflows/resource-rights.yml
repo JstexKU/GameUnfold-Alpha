@@ -1,0 +1,23 @@
+name: GU-040 resource rights evidence
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/resource-rights.yml'
+      - 'packaging/release-evidence/resource-rights.py'
+      - 'docs/release-evidence/resource-rights.json'
+      - 'src/gameunfold/assets/**'
+      - 'tests/fixtures/**'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: python packaging/release-evidence/resource-rights.py

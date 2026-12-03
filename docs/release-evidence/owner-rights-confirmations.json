@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "date": "2026-12-01",
+  "basis": "Explicit project owner statements in project conversation",
+  "reviewed_revision": "30ede92dac1e786bb8c38f65880efaa6e1e57571",
+  "statements": {
+    "logo_distribution_rights": {
+      "status": "OWNER_CONFIRMED",
+      "statement": "Имею право распространять оба логотипа GameUnfold.",
+      "scope": [
+        "src/gameunfold/assets/compact.svg",
+        "src/gameunfold/assets/gameunfold.svg"
+      ],
+      "license_terms": "GPL-3.0-only",
+      "license_statement": "Утверждаю открытую политику GameUnfold, включая GPL-3.0-only для обоих логотипов. Закрытый ключ GPG хранится локально. Продолжай подготовку публичного Alpha GU-044."
+    },
+    "contribution_distribution_rights": {
+      "status": "OWNER_CONFIRMED",
+      "statement": "Имею право распространять собственный код и внесённые изменения под GPL-3.0-only.",
+      "license": "GPL-3.0-only",
+      "scope": "Owner's own code and changes; does not establish rights for unrelated third-party material"
+    },
+    "third_party_material_declaration": {
+      "status": "OWNER_DECLARED_NONE_KNOWN_ADDITIONAL",
+      "statement": "Мне неизвестны дополнительные сторонние материалы, требующие отдельного разрешения, помимо уже выявленных.",
+      "scope": "Owner knowledge only; previously identified third-party obligations remain open"
+    }
+  },
+  "release_authorization": "OPEN",
+  "publication_policy": {
+    "scope": "public own code, logos, documentation, CI and approved releases; third-party terms preserved; secrets and personal data excluded",
+    "signing_key_custody": "owner-local",
+    "production_fingerprint": "OPEN"
+  }
+}

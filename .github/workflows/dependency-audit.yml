@@ -1,0 +1,185 @@
+name: Python dependency audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-025-audit-hardening, gu-026-adaptive-optimization, gu-027-rollback, gu-028-metadata, gu-029-save-backup, gu-030-storage]
+    paths:
+      - pyproject.toml
+      - 'requirements/**'
+      - 'packaging/flatpak/prepare-wheels.py'
+      - 'packaging/appimage/wheel-requirements.txt'
+      - '.github/workflows/dependency-audit.yml'
+permissions:
+  contents: read
+concurrency:
+  group: dependency-audit-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  audit:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 25
+    env:
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Prepare verified CI environment and inventory
+        id: inventory
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          python -c 'import sys; assert sys.version_info[:2] == (3, 14)'
+          work=$(mktemp -d "$RUNNER_TEMP/gameunfold-audit.XXXXXXXX")
+          echo "GU_AUDIT_DIR=$work" >> "$GITHUB_ENV"
+          mkdir "$work/reports"
+          git rev-parse HEAD > "$work/reports/source-revision.txt"
+          python -m venv "$work/actual"
+          bash scripts/ci-python-dependencies.sh "$work/actual/bin/python"
+          "$work/actual/bin/python" -m pip check
+          "$work/actual/bin/python" - "$work/reports" <<'PY'
+          import ast
+          import importlib.metadata as md
+          import json
+          import ssl
+          import sys
+          from pathlib import Path
+          from packaging.utils import canonicalize_name
+          from PySide6.QtCore import qVersion
+          from PySide6.QtNetwork import QSslSocket
+
+          output = Path(sys.argv[1])
+          actual = {}
+          for dist in md.distributions():
+              name = canonicalize_name(dist.metadata["Name"])
+              if name == "gameunfold":
+                  continue
+              if name in actual:
+                  raise ValueError(f"Duplicate installed distribution: {name}")
+              actual[name] = dist.version
+          required = {"pyside6", "pyside6-essentials", "pyside6-addons", "shiboken6", "pytest", "ruff"}
+          assert required <= actual.keys()
+          def write_pins(filename, values):
+              (output / filename).write_text("".join(f"{k}=={v}\n" for k,v in sorted(values.items())))
+          write_pins("ci-installed.txt", actual)
+          tree = ast.parse(Path("packaging/flatpak/prepare-wheels.py").read_text())
+          pins, = [ast.literal_eval(node.value) for node in tree.body
+                   if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "PINS"
+                                                           for t in node.targets)]
+          write_pins("flatpak-declared.txt", {canonicalize_name(k): v for k,v in pins.items()})
+          qt = qVersion()
+          info = {"python": sys.version.split()[0], "qt_embedded": qt,
+                  "pyside6": actual["pyside6"], "python_openssl": ssl.OPENSSL_VERSION,
+                  "qt_ssl_build": QSslSocket.sslLibraryBuildVersionString(),
+                  "qt_ssl_runtime": QSslSocket.sslLibraryVersionString()}
+          (output / "runtime-versions.json").write_text(json.dumps(info, indent=2) + "\n")
+          print(json.dumps(info, indent=2))
+          print("CI installed distributions:", len(actual))
+          print("Flatpak declared distributions:", len(pins))
+          PY
+          cat "$work/reports/ci-installed.txt" "$work/reports/flatpak-declared.txt"
+          # Report exact host package versions only, not a vulnerability clearance or host modification.
+          for pkg in python pyside6 shiboken6 qt6-base qt6-svg qt6-wayland libtorrent-rasterbar libarchive openssl sdl2-compat umu-launcher wine gamemode mangohud bubblewrap mesa nvidia-utils vulkan-tools 7zip innoextract; do
+            if ! pacman -Q "$pkg" 2>/dev/null; then printf '%s NOT_INSTALLED\n' "$pkg"; fi
+          done | tee "$work/reports/host-packages.txt"
+      - name: Prepare isolated scanner
+        id: scanner
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m venv "$GU_AUDIT_DIR/tool"
+          "$GU_AUDIT_DIR/tool/bin/python" -m pip install --only-binary=:all: --retries 3 --timeout 30 pip-audit==2.10.1
+          "$GU_AUDIT_DIR/tool/bin/python" -m pip check
+          "$GU_AUDIT_DIR/tool/bin/python" -m pip freeze > "$GU_AUDIT_DIR/reports/scanner-versions.txt"
+          "$GU_AUDIT_DIR/tool/bin/pip-audit" --version
+      - name: Scan actual CI and declared Flatpak versions
+        if: ${{ !cancelled() && steps.inventory.outcome == 'success' && steps.scanner.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          reports="$GU_AUDIT_DIR/reports"
+          result=0
+          for scope in ci-installed flatpak-declared; do
+            status=0
+            timeout -k 10s 240s "$GU_AUDIT_DIR/tool/bin/pip-audit" --no-deps --disable-pip --vulnerability-service osv \
+              --format json --output "$reports/$scope.json" -r "$reports/$scope.txt" || status=$?
+            printf '%s\n' "$status" > "$reports/$scope.exit"
+            if ! "$GU_AUDIT_DIR/actual/bin/python" - "$reports" "$scope" "$status" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+          from packaging.utils import canonicalize_name
+
+          root, scope, code = Path(sys.argv[1]), sys.argv[2], int(sys.argv[3])
+          expected = dict(line.split("==", 1) for line in (root / f"{scope}.txt").read_text().splitlines())
+          try:
+              report = json.loads((root / f"{scope}.json").read_text())
+              rows = report["dependencies"]
+              observed = {canonicalize_name(row["name"]): row["version"] for row in rows}
+              if len(rows) != len(expected) or observed != expected or any("skip_reason" in row for row in rows):
+                  raise ValueError("Missing, skipped, duplicate or mismatched dependencies")
+              findings = [(row["name"], row["version"], vuln["id"], vuln.get("fix_versions", []))
+                          for row in rows for vuln in row["vulns"]]
+          except (OSError, ValueError, KeyError, TypeError) as error:
+              print(f"INCOMPLETE {scope}: {error}; scanner exit {code}", flush=True)
+              raise SystemExit(2) from error
+          if code not in (0, 1) or bool(findings) != (code == 1):
+              print(f"INCOMPLETE {scope}: inconsistent exit {code}", flush=True)
+              raise SystemExit(2)
+          print(f"COMPLETE {scope}: {len(rows)} dependencies, {len(findings)} findings")
+          for name, version, identifier, fixes in findings:
+              print(name, version, identifier, "fixes:", fixes)
+          raise SystemExit(1 if findings else 0)
+          PY
+            then result=1; fi
+          done
+          exit "$result"
+      - name: Review embedded Qt advisory separately
+        if: ${{ !cancelled() && steps.inventory.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$GU_AUDIT_DIR/actual/bin/python" - "$GU_AUDIT_DIR/reports" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+          from packaging.version import Version
+
+          root = Path(sys.argv[1])
+          info = json.loads((root / "runtime-versions.json").read_text())
+          qt = Version(info["qt_embedded"])
+          # Explicit conservative candidate policy for this project; older or
+          # differently patched distro versions need separate advisory evidence.
+          passed = qt >= Version("6.12.1") and not qt.is_prerelease
+          state = "PASS_VERSION_GATE" if passed else "BLOCKED_PATCH_NOT_VERIFIED"
+          report = {"advisory": "CVE-2026-116337", "embedded_qt": str(qt),
+                    "policy": "stable Qt >= 6.12.1 or separately reviewed backport",
+                    "status": state}
+          (root / "qt-advisory.json").write_text(json.dumps(report, indent=2) + "\n")
+          print(json.dumps(report, indent=2))
+          # This workflow gathers evidence and reports an unresolved advisory.
+          # Do not pretend a clean Python scan is release approval.
+          raise SystemExit(0 if passed else 1)
+          PY
+      - name: Retain audit evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-dependency-audit
+          path: ${{ env.GU_AUDIT_DIR }}/reports/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Clean job-local audit files
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_AUDIT_DIR:-}" in
+            "$RUNNER_TEMP"/gameunfold-audit.*)
+              if [ -d "$GU_AUDIT_DIR" ] && [ ! -L "$GU_AUDIT_DIR" ] && [ "$(dirname -- "$GU_AUDIT_DIR")" = "$RUNNER_TEMP" ]; then
+                rm -rf -- "$GU_AUDIT_DIR"
+              fi
+              ;;
+          esac

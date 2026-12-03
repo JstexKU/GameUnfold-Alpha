@@ -1,0 +1,54 @@
+name: GU-040 Qt binary correspondence
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/qt-binary-correspondence.yml'
+      - 'packaging/release-evidence/qt-binary-correspondence.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  reconcile:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Reconcile source archive candidates with exact native evidence
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/gu-qt-correspondence.XXXXXXXX")
+          echo "GU_QT_CORRESPONDENCE=$work" >> "$GITHUB_ENV"
+          fetch_report() {
+            local id=$1 digest=$2 target=$3
+            mkdir "$work/$target"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$work/$target.zip"
+            printf '%s  %s\n' "$digest" "$work/$target.zip" | sha256sum -c
+            bsdtar -xf "$work/$target.zip" -C "$work/$target" --no-same-owner
+            (cd "$work/$target"; sha256sum -c SHA256SUMS)
+          }
+          fetch_report 15367680380 29b74409391bfd5e967937afc568eb87201a3e7a3883c79d09437daa7fac5177 qt
+          fetch_report 15423681810 43313e3973b54a27a84bf8581b9c6c13482b83ab35ac03ed2ac6abb35ab9a8da wheels
+          fetch_report 15363851280 7a52f1e13e2ab9c67a02e14b8c503e69636ff3f5971b220d3f8180fcc078f613 native
+          unset GH_TOKEN
+          python packaging/release-evidence/qt-binary-correspondence.py "$work" "$work/reports"
+          (cd "$work/reports"; sha256sum qt-binary-correspondence.json > SHA256SUMS; sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-Qt-binary-correspondence
+          path: ${{ env.GU_QT_CORRESPONDENCE }}/reports/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_QT_CORRESPONDENCE:-}" in
+            "$RUNNER_TEMP"/gu-qt-correspondence.*) rm -rf -- "$GU_QT_CORRESPONDENCE" ;;
+          esac

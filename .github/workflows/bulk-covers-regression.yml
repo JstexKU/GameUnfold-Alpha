@@ -1,0 +1,80 @@
+name: GU-039 bulk covers regression
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/bulk-covers-regression.yml'
+permissions:
+  contents: read
+concurrency:
+  group: bulk-covers-regression-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.12', '3.14']
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 15
+    env:
+      CI_PYTHON: ${{ matrix.python }}
+      QT_QPA_PLATFORM: offscreen
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Create job-local Python environment
+        id: setup
+        run: |
+          python_bin=$(command -v python)
+          if [ "$CI_PYTHON" = "3.12" ] && [ -x "$HOME/.local/bin/python3.12" ]; then
+            python_bin="$HOME/.local/bin/python3.12"
+            echo "Using persistent managed Python: $python_bin"
+          elif [ "$CI_PYTHON" = "3.12" ] && command -v python3.12 >/dev/null 2>&1; then
+            python_bin=$(command -v python3.12)
+          elif [ "$CI_PYTHON" = "3.12" ]; then
+            scratch=$(mktemp -d "$RUNNER_TEMP/gameunfold-python.XXXXXXXX")
+            echo "GU_PYTHON_SCRATCH=$scratch" >> "$GITHUB_ENV"
+            python -m venv "$scratch/bootstrap"
+            "$scratch/bootstrap/bin/python" -m pip install --only-binary=:all: uv==0.12.8
+            uv="$scratch/bootstrap/bin/uv"
+            export UV_PYTHON_INSTALL_DIR="$scratch/python"
+            export UV_CACHE_DIR="$scratch/cache"
+            export UV_PYTHON_BIN_DIR="$scratch/bin"
+            "$uv" python install --no-bin 3.12
+            python_bin=$("$uv" python find --managed-python 3.12)
+          fi
+          "$python_bin" --version
+          "$python_bin" -c 'import os, sys; assert ".".join(map(str, sys.version_info[:2])) == os.environ["CI_PYTHON"]'
+          venv=$(mktemp -d "$RUNNER_TEMP/gameunfold-venv.XXXXXXXX")
+          echo "GU_JOB_VENV=$venv" >> "$GITHUB_ENV"
+          "$python_bin" -m venv "$venv"
+          bash scripts/ci-python-dependencies.sh "$venv/bin/python"
+          echo "$venv/bin" >> "$GITHUB_PATH"
+      - run: python -m pip check
+      - run: python -m pip list --format=freeze
+      - run: ruff check .
+      - name: Targeted bulk cover and adjacent artwork tests
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        timeout-minutes: 6
+        run: |
+          # Leave time for graceful termination before Actions starts job cleanup.
+          timeout --signal=TERM --kill-after=20s 5m python -m pytest tests/test_bulk_covers.py tests/test_covers.py tests/test_steam_covers.py tests/test_manual_metadata_ui.py \
+            --basetemp="$GU_JOB_VENV/pytest-tmp" -v -rs --durations=30 -o faulthandler_timeout=60
+      - name: Clean job-local temporary files
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          for path in "${GU_JOB_VENV:-}" "${GU_PYTHON_SCRATCH:-}" "${GU_FIXTURES:-}"; do
+            case "$path" in
+              "$RUNNER_TEMP"/gameunfold-venv.*|"$RUNNER_TEMP"/gameunfold-python.*|"$RUNNER_TEMP"/gameunfold-fixtures.*)
+                if [ -d "$path" ] && [ ! -L "$path" ] && [ "$(dirname -- "$path")" = "$RUNNER_TEMP" ]; then
+                  rm -rf -- "$path"
+                fi
+                ;;
+            esac
+          done
+

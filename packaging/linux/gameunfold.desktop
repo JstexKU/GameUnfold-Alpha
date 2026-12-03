@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=GameUnfold
+Comment=Download, prepare and play games
+Comment[ru]=Загрузка, подготовка и запуск игр
+Exec=gameunfold
+Icon=gameunfold
+Terminal=false
+Categories=Game;
+StartupNotify=true
+Actions=Handheld;
+
+[Desktop Action Handheld]
+Name=Handheld mode
+Name[ru]=Портативный режим
+Exec=gameunfold --handheld

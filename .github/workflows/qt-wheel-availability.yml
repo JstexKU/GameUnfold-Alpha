@@ -1,0 +1,31 @@
+name: GU-040 Qt wheel availability
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/qt-wheel-availability.yml'
+      - 'packaging/release-evidence/qt-wheel-availability.py'
+      - 'packaging/release-evidence/test-qt-wheel-availability.py'
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python packaging/release-evidence/test-qt-wheel-availability.py
+      - run: python packaging/release-evidence/qt-wheel-availability.py "$RUNNER_TEMP/gu-qt-availability-${{ github.run_id }}"
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GameUnfold-Qt-wheel-availability
+          path: ${{ runner.temp }}/gu-qt-availability-${{ github.run_id }}/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        run: rm -rf -- "$RUNNER_TEMP/gu-qt-availability-${{ github.run_id }}"

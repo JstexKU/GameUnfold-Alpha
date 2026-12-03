@@ -1,0 +1,96 @@
+name: GU-040 AppImage ELF inventory
+on:
+  workflow_dispatch:
+  push:
+    branches: [gu-030-storage]
+    paths:
+      - '.github/workflows/appimage-artifact-inventory.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inventory:
+    runs-on: [self-hosted, linux, x64, cachyos, gameunfold-ci]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Inspect verified AppImage without executing runtime
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          for tool in gh bsdtar readelf python; do command -v "$tool"; done
+          work=$(mktemp -d "$RUNNER_TEMP/gu-appimage-inventory.XXXXXXXX")
+          echo "GU_APPIMAGE_INVENTORY=$work" >> "$GITHUB_ENV"
+          mkdir "$work/input" "$work/reports"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15355582183/zip" > "$work/artifact.zip"
+          printf '%s  %s\n' dea8583e060535d2f5cc5e24a4575ea00ff10df9e24eb1739265faa2e38f1110 "$work/artifact.zip" | sha256sum -c
+          bsdtar -xf "$work/artifact.zip" -C "$work/input" --no-same-owner
+          unset GH_TOKEN
+          (cd "$work/input"; sha256sum -c SHA256SUMS)
+          revision=d633177c6237a8c40a120f71f03da0481566cee9
+          package="$work/input/GameUnfold-development-${revision:0:12}-x86_64.AppImage"
+          test -f "$package"
+          # ELF section table end is the Type-2 AppImage filesystem offset.
+          # The accepted full artifact hash remains mandatory; a runtime prefix
+          # mismatch is evidence to review, not a verified upstream identity.
+          python - "$package" "$work" <<'PY'
+          import hashlib
+          import json
+          import struct
+          import sys
+          from pathlib import Path
+          package, work = map(Path, sys.argv[1:])
+          data = package.read_bytes()
+          if data[:6] != b"\x7fELF\x02\x01" or data[8:11] != b"AI\x02":
+              raise ValueError("Expected little-endian ELF64 Type-2 AppImage")
+          shoff = struct.unpack_from("<Q", data, 40)[0]
+          shentsize, shnum = struct.unpack_from("<HH", data, 58)
+          offset = shoff + shentsize * shnum
+          if shentsize != 64 or not shnum or not 64 <= offset < len(data) - 96:
+              raise ValueError("Invalid ELF section table")
+          if data[offset:offset+4] != b"hsqs":
+              raise ValueError("SquashFS magic missing at ELF section table end")
+          used = struct.unpack_from("<Q", data, offset + 40)[0]
+          if not 96 <= used <= len(data) - offset:
+              raise ValueError("Invalid SquashFS bytes_used")
+          prefix = data[:offset]
+          actual = hashlib.sha256(prefix).hexdigest()
+          expected = "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d"
+          (work / "runtime.elf").write_bytes(prefix)
+          (work / "payload.squashfs").write_bytes(data[offset:])
+          report = {"offset": offset, "squashfs_bytes_used": used,
+                    "embedded_sha256": actual, "upstream_sha256": expected,
+                    "exact_upstream_match": actual == expected}
+          (work / "reports/runtime-boundary.json").write_text(json.dumps(report, indent=2) + "\n")
+          print("PASS: ELF-derived SquashFS boundary", offset)
+          if actual != expected:
+              print("OPEN: embedded runtime prefix differs from pinned input; provenance review required")
+          PY
+          readelf -h -l -d -n -W "$work/runtime.elf" > "$work/reports/runtime-elf.txt"
+          sha256sum "$work/runtime.elf" | cut -d ' ' -f1 > "$work/reports/runtime-sha256.txt"
+          if command -v unsquashfs >/dev/null; then
+            unsquashfs -no-progress -d "$work/root" "$work/payload.squashfs"
+          else
+            # Use the existing disposable Ubuntu container, not host installs.
+            podman run --rm --pull=never --security-opt=no-new-privileges -v "$work:/work:rw" dockerhub.timeweb.cloud/library/ubuntu:24.04 bash -ec 'apt-get update; apt-get install -y --no-install-recommends squashfs-tools; unsquashfs -no-progress -d /work/root /work/payload.squashfs'
+          fi
+          python packaging/release-evidence/appimage-artifact-inventory.py "$work/root" "$package" "$work/reports/inventory.json" "$revision" appimage
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: GameUnfold-AppImage-native-inventory
+          path: ${{ env.GU_APPIMAGE_INVENTORY }}/reports/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          case "${GU_APPIMAGE_INVENTORY:-}" in
+            "$RUNNER_TEMP"/gu-appimage-inventory.*) rm -rf -- "$GU_APPIMAGE_INVENTORY" ;;
+          esac

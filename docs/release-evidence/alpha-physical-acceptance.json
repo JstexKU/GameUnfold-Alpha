@@ -1,0 +1,117 @@
+{
+  "revision": "50cb11e9ccb1953855db9ca6e3b2f7f3b14608b7",
+  "package_sha256": "5760992629bdcc3649b404f61a3f8513f04090ce6ba4ea78d54e4cef724f0bcd",
+  "scope": "owner physical session, extracted CI payload; Codex verified package and MSI records read-only",
+  "host": {
+    "cpu": "Ryzen 5 5600",
+    "gpu": "RTX 5070",
+    "vram_gib": 12,
+    "ram_gib": 32,
+    "os": "CachyOS",
+    "kernel": "7.3.5-1-cachyos-bore",
+    "driver": "620.70.06",
+    "desktop": "Wayland/Hyprland",
+    "python": "3.14.10",
+    "qt": "6.12.0",
+    "umu": "1.4.3",
+    "urllib3": "2.8.0",
+    "gamemode": "1.8.2",
+    "mangohud": "0.8.4",
+    "winetricks": "20260125-2"
+  },
+  "owner_confirmed": {
+    "rtx5070": "PASS",
+    "vulkan_hardware": "PASS",
+    "opengl_hardware": "PASS",
+    "32bit_graphics": "PASS",
+    "wayland": "PASS",
+    "vkcube": "PASS",
+    "glxgears": "PASS",
+    "russian_english": "PASS",
+    "proton_catalog": "PASS",
+    "umu_proton_download": "PASS",
+    "system_umu": "PASS",
+    "managed_umu_pause": "PASS",
+    "vc_runtime": "PASS",
+    "dxvk": "PASS",
+    "vkd3d": "PASS",
+    "gpu_monitor": "PASS",
+    "gamemode": "PASS",
+    "mangohud_explicit_config": "PASS",
+    "test_dx11_argument": "PASS",
+    "proton_switch": "PASS",
+    "cover": "PASS",
+    "playtime": "PASS",
+    "stop_and_release": "PASS"
+  },
+  "game": {
+    "title": "Mandate Order",
+    "scenarios": [
+      [
+        "GE-Proton11-12",
+        "DX12",
+        "VKD3D",
+        "PASS"
+      ],
+      [
+        "GE-Proton11-12",
+        "DX11",
+        "DXVK",
+        "PASS"
+      ],
+      [
+        "Proton-CachyOS",
+        "DX11",
+        "DXVK",
+        "PASS"
+      ]
+    ]
+  },
+  "after_stop": {
+    "gamemode": "inactive",
+    "governor": "powersave",
+    "mo_processes_observed": 0,
+    "gpu_percent": 2,
+    "temp_c": 34,
+    "vram_mib": 886,
+    "power_w": 22
+  },
+  "msi": [
+    {
+      "proton": "GE-Proton11-12-x86_64",
+      "msi": "x64",
+      "install": "PASS",
+      "exit_code": 0,
+      "relaunch_reported_by_owner": "PASS",
+      "folder": "Program Files"
+    },
+    {
+      "proton": "GE-Proton11-12-x86_64",
+      "msi": "x86",
+      "install": "PASS",
+      "exit_code": 0,
+      "relaunch_reported_by_owner": "PASS",
+      "folder": "Program Files (x86)"
+    },
+    {
+      "proton": "proton-cachyos-11.0-20261015-slr-x86_64",
+      "msi": "x86",
+      "install": "PASS",
+      "exit_code": 0,
+      "relaunch_reported_by_owner": "PASS",
+      "folder": "Program Files (x86)"
+    },
+    {
+      "proton": "proton-cachyos-11.0-20261015-slr-x86_64",
+      "msi": "x64",
+      "install": "PASS",
+      "exit_code": 0,
+      "relaunch_reported_by_owner": "PASS",
+      "folder": "Program Files"
+    }
+  ],
+  "msi_225": "NOT REPRODUCED",
+  "msi_225_cause": "UNCONFIRMED",
+  "physical_install_new_candidate": "NOT TESTED",
+  "gamemode_gpu_optimization": "NOT TESTED"
+}

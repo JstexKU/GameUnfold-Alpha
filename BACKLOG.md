@@ -1,5 +1,7 @@
 # GameUnfold — remaining work
 
+For the current Alpha support scope and limitations, see the [release notes](docs/alpha-release/ALPHA_RELEASE_NOTES.md). The entries below are historical development records retained from the exact source snapshot.
+
 Baseline: 9afaaac2af2245e40e9c49452b824bd9b46dad7f, Linux CI 46084587243 and Arch build 46084587181 passed. This register supplements ROADMAP.md; it does not certify completion. Reconcile each reported symptom against current source and tests before changing code.
 
 | ID | Remaining work | State |

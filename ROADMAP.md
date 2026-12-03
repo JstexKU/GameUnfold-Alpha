@@ -1,4 +1,6 @@
 # Roadmap
+
+For the current Alpha support scope and limitations, see the [release notes](docs/alpha-release/ALPHA_RELEASE_NOTES.md). The entries below are historical development records retained from the exact source snapshot.
 GU-001 Foundation — CI and local tests passed; Ctrl+C and XWayland verification deferred.
 GU-002 Hardware detection — local 8/8 tests passed; lint corrections and hardware comparison pending.
 GU-003 Driver and Vulkan diagnostics — local 12/12 tests and CI passed; real NVIDIA diagnostics verified.

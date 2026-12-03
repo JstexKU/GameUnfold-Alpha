@@ -1,5 +1,7 @@
 # Roadmap
 
+**RELEASED — GameUnfold v0.1.0-alpha.1.** [Public GitHub prerelease](https://github.com/JstexKU/GameUnfold-Alpha/releases/tag/v0.1.0-alpha.1). The exact Arch package passed the 11 owner checks. After publication all 31 release assets and three signatures verified through public access, and all 645 files in the tagged source tree matched the pinned inventory.
+
 For the current Alpha support scope and limitations, see the [release notes](docs/alpha-release/ALPHA_RELEASE_NOTES.md). The entries below are historical development records retained from the exact source snapshot.
 GU-001 Foundation — CI and local tests passed; Ctrl+C and XWayland verification deferred.
 GU-002 Hardware detection — local 8/8 tests passed; lint corrections and hardware comparison pending.

@@ -1,5 +1,7 @@
 # GameUnfold — remaining work
 
+**RELEASED — GameUnfold v0.1.0-alpha.1.** [Public GitHub prerelease](https://github.com/JstexKU/GameUnfold-Alpha/releases/tag/v0.1.0-alpha.1). The exact Arch package passed the 11 owner checks. After publication all 31 release assets and three signatures verified through public access, and all 645 files in the tagged source tree matched the pinned inventory.
+
 For the current Alpha support scope and limitations, see the [release notes](docs/alpha-release/ALPHA_RELEASE_NOTES.md). The entries below are historical development records retained from the exact source snapshot.
 
 Baseline: 9afaaac2af2245e40e9c49452b824bd9b46dad7f, Linux CI 46084587243 and Arch build 46084587181 passed. This register supplements ROADMAP.md; it does not certify completion. Reconcile each reported symptom against current source and tests before changing code.
